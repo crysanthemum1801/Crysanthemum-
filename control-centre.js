@@ -54,16 +54,17 @@
 
   // ─── Palette (from the brief) ───
   var C = {
-    deep:   hex("#03060d"),
-    space:  hex("#070d1a"),
-    warm:   hex("#0a1220"),
+    deep:   hex("#05030c"),
+    space:  hex("#0a0716"),
+    warm:   hex("#120c22"),
     amber:  hex("#a37a4a"),
     gold:   hex("#c4a574"),
     cream:  hex("#e6dcc8"),
     light:  hex("#efe6d4"),
-    blue:   hex("#6f8fae"),
-    ice:    hex("#9db8cf"),
-    lane:   hex("#0c121c")
+    blue:   hex("#6a5a9c"),
+    ice:    hex("#a9a3d0"),
+    indigo: hex("#4a4a8c"),
+    lane:   hex("#0e0a18")
   };
 
   // ─── Seeded random + value noise (deterministic art) ───
@@ -230,16 +231,16 @@
 
   var ORBIT_STYLE = {
     upper: {
-      near: hex("#e6dcc8"), far: hex("#6f8fae"),
+      near: hex("#e6dcc8"), far: hex("#6a5a9c"),
       edge: hex("#e2dccf"),
-      glow: hex("#a37a4a"), glowFar: hex("#6f8fae"),
+      glow: hex("#a37a4a"), glowFar: hex("#6a5a9c"),
       bright: makeBrightness(11, [[rad(-115), 0.55, 0.38], [rad(35), 0.5, 0.25], [rad(150), 0.4, 0.15]]),
       wob: makeBrightness(5, [])
     },
     lower: {
-      near: hex("#c4a574"), far: hex("#7f8a94"),
+      near: hex("#c4a574"), far: hex("#80789c"),
       edge: hex("#e6dcc8"),
-      glow: hex("#a37a4a"), glowFar: hex("#9db8cf"),
+      glow: hex("#a37a4a"), glowFar: hex("#a9a3d0"),
       bright: makeBrightness(23, [[rad(-70), 0.5, 0.4], [rad(95), 0.45, 0.22], [rad(200), 0.5, 0.2]]),
       wob: makeBrightness(9, [])
     }
@@ -285,7 +286,10 @@
       var op = clamp(lerp(0.10, 0.64, Math.pow(n, 1.1)) * br * back, 0.04, 1);
       var bucket = (z > 0 ? far : near)[bandOf(d)];
       bucket.push(ln(a, b, rgbS(body), w, op));
-      bucket.push(ln(edge[i], edge[i + 1], rgbS(style.edge), w * 0.42, clamp(op * 0.95, 0, 1)));
+      bucket.push(ln(edge[i], edge[i + 1], rgbS(style.edge), w * 0.42, clamp(op * 0.6, 0, 1)));
+      if (i % 14 === 7) {   // fine, sparse orbital graduations
+        bucket.push(ln(orbit.point(thm, 0.992), orbit.point(thm, 1.008), rgbS(body), w * 0.7, clamp(op * 0.75, 0, 1)));
+      }
       if (i % 3 === 0) {
         var c = pts[Math.min(i + 3, N)];
         var gl = ln(a, c, rgbS(mixc(style.glow, style.glowFar, smooth(0.2, 0.9, d))),
@@ -310,7 +314,7 @@
   var TINTS = {
     cream: { glow: C.cream, core: C.light, spike: C.cream },
     gold:  { glow: C.gold,  core: hex("#dcc79f"), spike: C.gold },
-    ice:   { glow: C.ice,   core: hex("#cfdde8"), spike: C.ice }
+    ice:   { glow: C.ice,   core: hex("#d8d3ec"), spike: C.ice }
   };
 
   function defsMarkup(id, W, H, u) {
@@ -325,10 +329,11 @@
     // Star glows
     Object.keys(TINTS).forEach(function (k) {
       var t = TINTS[k];
-      s += '<radialGradient id="' + id + "-g-" + k + '"><stop offset="0" stop-color="#efe6d4" stop-opacity="0.6"/>' +
-        '<stop offset="0.16" stop-color="' + rgbS(t.glow) + '" stop-opacity="0.26"/>' +
+      s += '<radialGradient id="' + id + "-g-" + k + '"><stop offset="0" stop-color="#e6dcc8" stop-opacity="0.42"/>' +
+        '<stop offset="0.16" stop-color="' + rgbS(t.glow) + '" stop-opacity="0.22"/>' +
         '<stop offset="0.42" stop-color="' + rgbS(t.glow) + '" stop-opacity="0.07"/>' +
-        '<stop offset="1" stop-color="' + rgbS(t.glow) + '" stop-opacity="0"/></radialGradient>';
+        '<stop offset="0.72" stop-color="' + rgbS(C.blue) + '" stop-opacity="0.025"/>' +
+        '<stop offset="1" stop-color="' + rgbS(C.blue) + '" stop-opacity="0"/></radialGradient>';
       s += '<linearGradient id="' + id + "-s-" + k + '" x1="0" y1="0" x2="0" y2="1">' +
         '<stop offset="0" stop-color="' + rgbS(t.spike) + '" stop-opacity="0"/>' +
         '<stop offset="1" stop-color="' + rgbS(t.spike) + '" stop-opacity="0.9"/></linearGradient>';
@@ -343,14 +348,15 @@
     var mid = feature ? 26 : 16;
     var core = feature ? 8 : 5.5;
     var coreY = feature ? 24 : 17;
-    return '<circle r="' + glowR + '" fill="url(#' + id + "-g-" + tint + ')"/>' +
-      '<path d="' + star4(long * 0.1, long, 0.04) + '" fill="url(#' + id + "-g-" + tint + ')" opacity="0.6"/>' +
-      '<path d="' + star4(long, long * 0.1, 0.04) + '" fill="url(#' + id + "-g-" + tint + ')" opacity="0.6"/>' +
-      '<path d="' + star4(long * 0.045, long * 1.15, 0.02) + '" fill="#e6dcc8" opacity="0.2"/>' +
-      '<path d="' + star4(long * 1.15, long * 0.045, 0.02) + '" fill="#e6dcc8" opacity="0.2"/>' +
-      '<path d="' + star4(mid * 0.5, mid, 0.1) + '" fill="' + rgbS(t.glow) + '" opacity="0.45"/>' +
-      '<path d="' + star4(core, coreY, 0.09) + '" fill="' + rgbS(t.core) + '"/>' +
-      '<circle r="' + (feature ? 2 : 1.4) + '" fill="#efe6d4"/>';
+    return '<circle r="' + (glowR * 1.35) + '" fill="url(#' + id + "-g-" + tint + ')" opacity="0.7"/>' +
+      '<circle r="' + glowR + '" fill="url(#' + id + "-g-" + tint + ')"/>' +
+      '<path d="' + star4(long * 0.1, long, 0.04) + '" fill="url(#' + id + "-g-" + tint + ')" opacity="0.5"/>' +
+      '<path d="' + star4(long, long * 0.1, 0.04) + '" fill="url(#' + id + "-g-" + tint + ')" opacity="0.5"/>' +
+      '<path d="' + star4(long * 0.06, long * 1.1, 0.03) + '" fill="' + rgbS(t.spike) + '" opacity="0.1"/>' +
+      '<path d="' + star4(long * 1.1, long * 0.06, 0.03) + '" fill="' + rgbS(t.spike) + '" opacity="0.1"/>' +
+      '<path d="' + star4(mid * 0.5, mid, 0.1) + '" fill="' + rgbS(t.glow) + '" opacity="0.34"/>' +
+      '<path d="' + star4(core, coreY, 0.09) + '" fill="' + rgbS(t.core) + '" opacity="0.92"/>' +
+      '<circle r="' + (feature ? 2 : 1.4) + '" fill="' + rgbS(mixc(t.core, C.light, 0.5)) + '" opacity="0.9"/>';
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -419,7 +425,7 @@
           var lane = Math.exp(-Math.pow((nv - 0.58 + 0.3 * (warp - 0.5)) / 0.15, 2)) * smooth(2.6, 0.4, e2);
           var keep = 1 - 0.86 * lane;
 
-          var kA = 0.115 * keep, kB = 0.10 * keep, kC = 0.05 * keep, kH = 0.022;
+          var kA = 0.115 * keep, kB = 0.14 * keep, kC = 0.05 * keep, kH = 0.022;
           r = C.amber[0] * gasA * kA + C.blue[0] * gasB * kB + C.cream[0] * core * kC + C.gold[0] * base1 * kH;
           g = C.amber[1] * gasA * kA + C.blue[1] * gasB * kB + C.cream[1] * core * kC + C.gold[1] * base1 * kH;
           b = C.amber[2] * gasA * kA + C.blue[2] * gasB * kB + C.cream[2] * core * kC + C.gold[2] * base1 * kH;
@@ -444,6 +450,16 @@
         r += lerp(C.blue[0], C.amber[0], hue) * fil * 0.3;
         g += lerp(C.blue[1], C.amber[1], hue) * fil * 0.3;
         b += lerp(C.blue[2], C.amber[2], hue) * fil * 0.3;
+        // Violet cloud banks, edge-lit by gold dust, kept clear of the orbital centre
+        var cdn = noise.fbm2(fx * 2.3 + 2.1 * qx + 21.0, fy * 2.3 + 2.1 * qy + 5.0, 4);
+        var edgeM = smooth(0.13, 0.5, Math.sqrt(dxs * dxs * 0.8 + dys * dys * 1.7));
+        var cb = smooth(0.47, 0.74, cdn) * edgeM;
+        var rim = Math.pow(clamp(cb * (1 - cb) * 4, 0, 1), 1.6);
+        var grain = 0.55 + 0.9 * noise.n2(fx * 150 + 3.0, fy * 110 + 8.0);
+        var tnt = smooth(0.35, 0.65, noise.fbm2(fx * 1.6 + 70.0, fy * 1.6 + 33.0, 2));
+        r += lerp(C.blue[0], C.indigo[0], tnt) * cb * 0.3 + C.gold[0] * rim * grain * 0.085;
+        g += lerp(C.blue[1], C.indigo[1], tnt) * cb * 0.3 + C.gold[1] * rim * grain * 0.085;
+        b += lerp(C.blue[2], C.indigo[2], tnt) * cb * 0.3 + C.gold[2] * rim * grain * 0.085;
         var dk = 1 - 0.34 * smooth(0.74, 0.97, 1 - Math.abs(2 * noise.fbm2(fx * 2.6 + 3.0 * qy, fy * 2.6 + 3.0 * qx + 7.0, 4) - 1)) * smooth(3.2, 0.3, e2);
         r *= dk; g *= dk; b *= dk;
 
@@ -464,8 +480,8 @@
 
     // Vignette: deep corners
     var vg = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.35, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.56);
-    vg.addColorStop(0, "rgba(3,6,13,0)");
-    vg.addColorStop(1, "rgba(3,6,13,0.74)");
+    vg.addColorStop(0, "rgba(5,3,12,0)");
+    vg.addColorStop(1, "rgba(5,3,12,0.74)");
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, W, H);
 
@@ -479,17 +495,17 @@
       ctx.fill();
       if (rr > 0.9) {
         var gr = ctx.createRadialGradient(x, y, 0, x, y, rr * 5);
-        gr.addColorStop(0, rgbaS(col, a * 0.35));
+        gr.addColorStop(0, rgbaS(col, a * 0.3));
         gr.addColorStop(1, rgbaS(col, 0));
         ctx.fillStyle = gr;
         ctx.fillRect(x - rr * 5, y - rr * 5, rr * 10, rr * 10);
       }
-      if (rr > 1.15) {
-        ctx.strokeStyle = rgbaS(col, a * 0.28);
-        ctx.lineWidth = 0.7;
+      if (rr > 1.3) {
+        ctx.strokeStyle = rgbaS(col, a * 0.15);
+        ctx.lineWidth = 0.6;
         ctx.beginPath();
-        ctx.moveTo(x - rr * 6, y); ctx.lineTo(x + rr * 6, y);
-        ctx.moveTo(x, y - rr * 6); ctx.lineTo(x, y + rr * 6);
+        ctx.moveTo(x - rr * 5, y); ctx.lineTo(x + rr * 5, y);
+        ctx.moveTo(x, y - rr * 5); ctx.lineTo(x, y + rr * 5);
         ctx.stroke();
       }
     }
@@ -538,7 +554,7 @@
     // Soft body: warm champagne core falling quickly into muted amber, then dark
     var g = ctx.createRadialGradient(h, h, 0, h, h, h * 0.8);
     [[0, "196,165,116,0.36"], [0.1, "196,165,116,0.26"], [0.3, "163,122,74,0.14"],
-     [0.6, "163,122,74,0.06"], [1, "111,143,174,0"]
+     [0.6, "163,122,74,0.06"], [1, "106,90,156,0"]
     ].forEach(function (s) { g.addColorStop(s[0], "rgba(" + s[1] + ")"); });
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, S, S);
@@ -955,7 +971,7 @@
       for (i = 0; i < state.twinkles.length; i++) {
         p = state.twinkles[i];
         tw = 0.55 + 0.45 * Math.sin(t * p.f + p.ph);
-        drawSprite(c, p.col, p.x, p.y, p.size * 3.2, 0.14 + 0.5 * tw);
+        drawSprite(c, p.col, p.x, p.y, p.size * 3.2, 0.1 + 0.36 * tw);
       }
       c.globalAlpha = 1;
     }
