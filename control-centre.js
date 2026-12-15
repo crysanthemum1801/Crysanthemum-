@@ -262,16 +262,22 @@
       '" stroke-opacity="' + op.toFixed(3) + '"/>';
   }
 
+  function dotEl(p, r, color, op) {
+    return '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r.toFixed(2) +
+      '" fill="' + color + '" fill-opacity="' + op.toFixed(3) + '"/>';
+  }
+
   // Builds the far-half and near-half markup for one orbit
   function buildOrbitMarkup(orbit, style, u, st) {
     var N = 420, i;
     var far = [[], [], [], [], []], near = [[], [], [], [], []];
     var glowFar = [], glowNear = [];
-    var pts = [], edge = [];
+    var pts = [], edge = [], echo = [];
     for (i = 0; i <= N; i++) {
       var th = i / N * TAU;
       pts.push(orbit.point(th));
       edge.push(orbit.point(th, 0.986));
+      echo.push(orbit.point(th, 1.04));
     }
     for (i = 0; i < N; i++) {
       var a = pts[i], b = pts[i + 1];
@@ -290,11 +296,25 @@
       if (i % 14 === 7) {   // fine, sparse orbital graduations
         bucket.push(ln(orbit.point(thm, 0.992), orbit.point(thm, 1.008), rgbS(body), w * 0.7, clamp(op * 0.75, 0, 1)));
       }
+      if (i % 3 === 0 && i % 28 < 17 && i + 3 <= N) {   // faint dashed echo ring just outside the path
+        bucket.push(ln(echo[i], echo[i + 3], rgbS(body), w * 0.5, clamp(op * 0.3, 0, 1)));
+      }
+      if (i % 70 === 35) {   // soft waypoint markers
+        var mc = rgbS(mixc(body, C.light, 0.4)), mp = orbit.point(thm, 1);
+        var mr = Math.max(u * mp.s * (0.7 + 0.9 * n), 0.6);
+        bucket.push(ln(orbit.point(thm, 0.978), orbit.point(thm, 1.022), mc, w * 0.8, clamp(op * 0.8, 0, 1)));
+        bucket.push(dotEl(mp, mr * 4.2, mc, clamp(op * 0.12, 0, 1)));
+        bucket.push(dotEl(mp, mr * 1.5, mc, clamp(op * 0.95, 0, 1)));
+      }
       if (i % 3 === 0) {
         var c = pts[Math.min(i + 3, N)];
         var gl = ln(a, c, rgbS(mixc(style.glow, style.glowFar, smooth(0.2, 0.9, d))),
           w * 3.2, (0.016 + 0.028 * n * br) * back * back);
         (z > 0 ? glowFar : glowNear).push(gl);
+        if (i % 6 === 0) {   // broad ambient band under the path
+          (z > 0 ? glowFar : glowNear).push(ln(a, c, rgbS(mixc(style.glow, style.glowFar, smooth(0.2, 0.9, d))),
+            w * 8, (0.007 + 0.011 * n * br) * back * back));
+        }
       }
     }
     return { far: far, near: near, glowFar: glowFar, glowNear: glowNear };
@@ -337,26 +357,39 @@
       s += '<linearGradient id="' + id + "-s-" + k + '" x1="0" y1="0" x2="0" y2="1">' +
         '<stop offset="0" stop-color="' + rgbS(t.spike) + '" stop-opacity="0"/>' +
         '<stop offset="1" stop-color="' + rgbS(t.spike) + '" stop-opacity="0.9"/></linearGradient>';
+      s += '<radialGradient id="' + id + "-d-" + k + '"><stop offset="0" stop-color="' + rgbS(t.core) + '" stop-opacity="1"/>' +
+        '<stop offset="0.45" stop-color="' + rgbS(t.glow) + '" stop-opacity="0.9"/>' +
+        '<stop offset="0.8" stop-color="' + rgbS(C.amber) + '" stop-opacity="0.35"/>' +
+        '<stop offset="1" stop-color="' + rgbS(C.amber) + '" stop-opacity="0"/></radialGradient>';
     });
     return "<defs>" + s + "</defs>";
   }
 
   function starMarkup(id, tint, feature) {
     var t = TINTS[tint];
-    var glowR = feature ? 22 : 15;
-    var long = feature ? 58 : 36;
-    var mid = feature ? 26 : 16;
-    var core = feature ? 8 : 5.5;
-    var coreY = feature ? 24 : 17;
-    return '<circle r="' + (glowR * 1.35) + '" fill="url(#' + id + "-g-" + tint + ')" opacity="0.7"/>' +
-      '<circle r="' + glowR + '" fill="url(#' + id + "-g-" + tint + ')"/>' +
-      '<path d="' + star4(long * 0.1, long, 0.04) + '" fill="url(#' + id + "-g-" + tint + ')" opacity="0.5"/>' +
-      '<path d="' + star4(long, long * 0.1, 0.04) + '" fill="url(#' + id + "-g-" + tint + ')" opacity="0.5"/>' +
-      '<path d="' + star4(long * 0.06, long * 1.1, 0.03) + '" fill="' + rgbS(t.spike) + '" opacity="0.1"/>' +
-      '<path d="' + star4(long * 1.1, long * 0.06, 0.03) + '" fill="' + rgbS(t.spike) + '" opacity="0.1"/>' +
-      '<path d="' + star4(mid * 0.5, mid, 0.1) + '" fill="' + rgbS(t.glow) + '" opacity="0.34"/>' +
-      '<path d="' + star4(core, coreY, 0.09) + '" fill="' + rgbS(t.core) + '" opacity="0.92"/>' +
-      '<circle r="' + (feature ? 2 : 1.4) + '" fill="' + rgbS(mixc(t.core, C.light, 0.5)) + '" opacity="0.9"/>';
+    var glowR = feature ? 24 : 15;
+    var long = feature ? 56 : 36;
+    var mid = feature ? 22 : 15;
+    var core = feature ? 5.5 : 4.5;
+    var coreY = feature ? 17 : 13;
+    var disc = feature ? 7.5 : 4.6;
+    var g = 'url(#' + id + "-g-" + tint + ')';
+    var s = "";
+    if (feature) {
+      // hairline rings echo the orbit language: one dotted, one solid
+      s += '<circle r="' + (glowR * 1.45).toFixed(1) + '" fill="none" stroke="' + rgbS(t.glow) + '" stroke-opacity="0.13" stroke-width="0.6"/>';
+      s += '<circle r="' + (glowR * 0.95).toFixed(1) + '" fill="none" stroke="' + rgbS(t.glow) +
+        '" stroke-opacity="0.3" stroke-width="0.8" stroke-dasharray="0.8 4.2" stroke-linecap="round"/>';
+    }
+    s += '<circle r="' + (glowR * 1.4).toFixed(1) + '" fill="' + g + '" opacity="0.65"/>' +
+      '<circle r="' + glowR + '" fill="' + g + '"/>' +
+      '<path d="' + star4(long * 0.09, long, 0.04) + '" fill="' + g + '" opacity="0.5"/>' +
+      '<path d="' + star4(long, long * 0.09, 0.04) + '" fill="' + g + '" opacity="0.5"/>' +
+      '<path d="' + star4(mid * 0.5, mid, 0.1) + '" fill="' + rgbS(t.glow) + '" opacity="0.3"/>' +
+      '<path d="' + star4(core, coreY, 0.09) + '" fill="' + rgbS(t.core) + '" opacity="0.7"/>' +
+      '<circle r="' + disc + '" fill="url(#' + id + "-d-" + tint + ')"/>' +
+      '<circle r="' + (feature ? 1.7 : 1.2) + '" fill="' + rgbS(mixc(t.core, C.light, 0.5)) + '" opacity="0.85"/>';
+    return s;
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -558,6 +591,13 @@
     ].forEach(function (s) { g.addColorStop(s[0], "rgba(" + s[1] + ")"); });
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, S, S);
+    // Tight champagne core and a soft amber rim give the body volume
+    var rg2 = ctx.createRadialGradient(h, h, 0, h, h, h * 0.5);
+    [[0, "236,224,200,0.2"], [0.28, "214,184,134,0.12"], [0.62, "163,122,74,0.08"],
+     [0.78, "150,110,70,0.11"], [1, "106,90,156,0"]
+    ].forEach(function (s) { rg2.addColorStop(s[0], "rgba(" + s[1] + ")"); });
+    ctx.fillStyle = rg2;
+    ctx.fillRect(0, 0, S, S);
     // Translucent amber / cerulean wisps forming the outer shell
     var wn = Math.round(110 * (perf || 1));
     for (i = 0; i < wn; i++) {
@@ -585,6 +625,64 @@
       ctx.fillStyle = rgbaS(col, (0.14 + 0.46 * rand()) * (1 - rho * 0.6));
       ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU); ctx.fill();
       c++;
+    }
+    // Soft dark dust lanes lying in front of the core add depth
+    ctx.globalCompositeOperation = "destination-out";
+    for (i = 0; i < 12; i++) {
+      var la = rand() * TAU, lr = (0.14 + 0.22 * rand()) * h;
+      var ls = (0.1 + 0.1 * rand()) * h;
+      ctx.save();
+      ctx.translate(h + Math.cos(la) * lr, h + Math.sin(la) * lr);
+      ctx.rotate(la + (rand() - 0.5) * 0.6);
+      ctx.scale(1.8, 0.5);
+      var lg = ctx.createRadialGradient(0, 0, 0, 0, 0, ls);
+      lg.addColorStop(0, "rgba(0,0,0,0.2)");
+      lg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = lg;
+      ctx.fillRect(-ls, -ls, ls * 2, ls * 2);
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = "lighter";
+  }
+
+  // Outer shell: translucent amber / violet veils and sparse dust, painted once on its own layer
+  function paintStarShell(canvas, size, noise, perf) {
+    var S = clamp(Math.round(size), 160, 800);
+    canvas.width = S; canvas.height = S;
+    var ctx = canvas.getContext("2d");
+    var h = S / 2, rand = rng(5521), k = S / 560, i, guard;
+    ctx.globalCompositeOperation = "lighter";
+    var g = ctx.createRadialGradient(h, h, 0, h, h, h * 0.92);
+    [[0, "163,122,74,0"], [0.34, "163,122,74,0"], [0.42, "196,165,116,0.07"], [0.54, "150,120,110,0.05"],
+     [0.66, "106,90,156,0.05"], [0.8, "106,90,156,0.025"], [1, "106,90,156,0"]
+    ].forEach(function (s) { g.addColorStop(s[0], "rgba(" + s[1] + ")"); });
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, S, S);
+    var wn = Math.round(150 * (perf || 1)), c = 0;
+    guard = 0;
+    while (c < wn && guard++ < wn * 8) {
+      var a = rand() * TAU, rho = (0.4 + 0.45 * rand()) * h;
+      var x = h + Math.cos(a) * rho, y = h + Math.sin(a) * rho * 0.92;
+      var d = noise.fbm2(x / S * 4 + 9, y / S * 4 + 2, 3);
+      if (rand() > 0.2 + 1.1 * d) continue;
+      var ws = (0.07 + 0.16 * rand()) * h;
+      var wc = rand() < 0.5 ? C.gold : (rand() < 0.8 ? C.blue : C.ice);
+      var wg = ctx.createRadialGradient(x, y, 0, x, y, ws);
+      wg.addColorStop(0, rgbaS(wc, 0.03 + 0.04 * rand()));
+      wg.addColorStop(1, rgbaS(wc, 0));
+      ctx.fillStyle = wg;
+      ctx.fillRect(x - ws, y - ws, ws * 2, ws * 2);
+      c++;
+    }
+    var pn = Math.round(S * 16 * (perf || 1));
+    for (i = 0; i < pn; i++) {
+      var pa = rand() * TAU, pr = (0.4 + Math.pow(rand(), 0.8) * 0.5) * h;
+      var px = h + Math.cos(pa) * pr, py = h + Math.sin(pa) * pr * 0.92;
+      if (rand() > 0.15 + 1.2 * noise.fbm2(px / S * 5 + 3, py / S * 5 + 8, 3)) continue;
+      ctx.fillStyle = rgbaS(rand() < 0.3 ? C.ice : C.gold, (0.12 + 0.35 * rand()) * (1 - pr / h * 0.5));
+      ctx.beginPath();
+      ctx.arc(px, py, (0.2 + Math.pow(rand(), 4) * 0.8) * k, 0, TAU);
+      ctx.fill();
     }
   }
 
@@ -660,7 +758,7 @@
         '<div class="cc-star__halo"></div>' +
         '<div class="cc-star__corona cc-star__corona--cool"></div>' +
         '<div class="cc-star__corona"></div>' +
-        '<div class="cc-star__body"><canvas class="cc-star__surface"></canvas><div class="cc-star__shade"></div></div>' +
+        '<div class="cc-star__body"><canvas class="cc-star__shell"></canvas><canvas class="cc-star__surface"></canvas><div class="cc-star__shade"></div></div>' +
         '<svg class="cc-star__rays" viewBox="-300 -300 600 600" focusable="false"></svg>' +
       '</div>' +
       '<svg class="cc-layer cc-svg-near" aria-hidden="true" focusable="false"></svg>' +
@@ -678,7 +776,7 @@
     var svgFar = q(".cc-svg-far"), svgNear = q(".cc-svg-near");
     var animCanvas = q(".cc-anim"), animCtx = animCanvas.getContext("2d");
     var starsFar = q(".cc-stars-far"), starsNear = q(".cc-stars-near");
-    var starEl = q(".cc-star"), surface = q(".cc-star__surface"), rays = q(".cc-star__rays");
+    var starEl = q(".cc-star"), surface = q(".cc-star__surface"), shell = q(".cc-star__shell"), rays = q(".cc-star__rays");
         var label = q(".cc-label"), feature = q(".cc-feature"), exitBtn = q(".cc-exit");
     rays.innerHTML = raysMarkup();
     // Unique ray gradient id per instance
@@ -855,7 +953,7 @@
         el.className = "cc-pstar";
         el.style.cssText = "width:" + px.toFixed(2) + "px;height:" + px.toFixed(2) + "px;margin:" +
           (-px / 2).toFixed(2) + "px 0 0 " + (-px / 2).toFixed(2) + "px";
-        el.innerHTML = '<svg viewBox="' + (-half) + " " + (-half) + " " + (2 * half) + " " + (2 * half) + '" focusable="false">' +
+        el.innerHTML = (def.feature ? '<span class="cc-pstar__halo"></span>' : "") + '<svg viewBox="' + (-half) + " " + (-half) + " " + (2 * half) + " " + (2 * half) + '" focusable="false">' +
           defsMarkup(id, W, H, L.u) + starMarkup(id, def.tint, !!def.feature) + "</svg>";
         return { def: def, el: el, ref: ref, bg: -1, tf: "", op: "" };
       });
@@ -866,6 +964,7 @@
       var surfPx = Math.round(L.r * 2 * 2.6 * dpr);
       if (Math.abs(surfPx - state.surfaceSize) > 24 || !state.surfaceSize) {
         paintStarSurface(surface, surfPx, noise, state.perf);
+        paintStarShell(shell, surfPx, noise, state.perf);
         state.surfaceSize = surfPx;
       }
 
