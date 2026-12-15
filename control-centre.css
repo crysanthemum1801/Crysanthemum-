@@ -130,7 +130,8 @@
   margin: calc(var(--cc-d) * -0.5) 0 0 calc(var(--cc-d) * -0.5);
   overflow: visible;
 }
-.cc-star__surface {
+.cc-star__surface,
+.cc-star__shell {
   position: absolute;
   left: calc(var(--cc-d) * -0.8);
   top: calc(var(--cc-d) * -0.8);
@@ -254,6 +255,54 @@
 }
 
 /* ─── Small tablets / narrow screens ─── */
+/* ─── Gentle ambient motion: opacity / scale only, all on the compositor ─── */
+.cc-bg {
+  transform: scale(1.035);
+  animation: cc-bg-drift 90s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.cc-svg-far, .cc-svg-near {
+  animation: cc-orbit-breathe 11s ease-in-out infinite alternate;
+  will-change: opacity;
+}
+.cc-star__halo   { animation: cc-breathe-halo 13s ease-in-out infinite alternate; will-change: transform, opacity; }
+.cc-star__corona { animation: cc-breathe-corona 9s ease-in-out infinite alternate; will-change: transform, opacity; }
+.cc-star__corona--cool { animation-duration: 15s; animation-direction: alternate-reverse; }
+.cc-star__shell   { animation: cc-breathe-shell 12s ease-in-out infinite alternate; will-change: transform, opacity; }
+.cc-star__surface { animation: cc-breathe-core 8s ease-in-out infinite alternate; will-change: transform, opacity; }
+.cc-pstar__halo {
+  position: absolute;
+  inset: 19%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side,
+    rgba(230, 220, 200, 0.16) 0%,
+    rgba(196, 165, 116, 0.07) 45%,
+    rgba(196, 165, 116, 0) 100%);
+  animation: cc-star-pulse 5.5s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+@keyframes cc-bg-drift {
+  from { transform: scale(1.035) translate3d(-0.6%, -0.4%, 0); }
+  to   { transform: scale(1.035) translate3d(0.6%, 0.5%, 0); }
+}
+@keyframes cc-orbit-breathe { from { opacity: 0.86; } to { opacity: 1; } }
+@keyframes cc-breathe-shell {
+  from { opacity: 0.72; transform: scale(0.97); }
+  to   { opacity: 1;    transform: scale(1.03); }
+}
+@keyframes cc-breathe-core {
+  from { opacity: 0.88; transform: scale(0.992); }
+  to   { opacity: 1;    transform: scale(1.012); }
+}
+@keyframes cc-star-pulse {
+  from { opacity: 0.5; transform: scale(0.9); }
+  to   { opacity: 1;   transform: scale(1.1); }
+}
+/* Keep dragging perfectly smooth */
+.cc-root.cc-dragging * { animation-play-state: paused; }
+
 @media (max-width: 820px) {
   .cc-label { font-size: clamp(12px, 2vw, 15px); }
 }
@@ -271,3 +320,19 @@
     animation: none;
   }
 }
+
+.cc-root.cc-reduced .cc-bg,
+.cc-root.cc-reduced .cc-svg-far,
+.cc-root.cc-reduced .cc-svg-near,
+.cc-root.cc-reduced .cc-star__shell,
+.cc-root.cc-reduced .cc-star__surface,
+.cc-root.cc-reduced .cc-pstar__halo {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-bg, .cc-svg-far, .cc-svg-near, .cc-star__shell, .cc-star__surface, .cc-pstar__halo,
+  .cc-star__halo, .cc-star__corona {
+    animation: none;
+  }
+}
+
