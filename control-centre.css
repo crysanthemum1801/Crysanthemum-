@@ -5,18 +5,18 @@
    ═══════════════════════════════════════════════════════════ */
 
 .cc-root {
-  --cc-deep:      #03060d;
-  --cc-space:     #070d1a;
-  --cc-warm:      #0a1220;
+  --cc-deep:      #05030c;
+  --cc-space:     #0a0716;
+  --cc-warm:      #120c22;
   --cc-amber:     #a37a4a;
   --cc-gold:      #c4a574;
   --cc-cream:     #e6dcc8;
   --cc-starlight: #efe6d4;
-  --cc-blue:      #6f8fae;
-  --cc-ice:       #9db8cf;
+  --cc-blue:      #6a5a9c;
+  --cc-ice:       #a9a3d0;
   --cc-text:      #e6dcc8;
   --cc-text-2:    #cfc3ac;
-  --cc-text-dim:  #4d5a6d;
+  --cc-text-dim:  #5a5470;
   --cc-serif:     'Cormorant Garamond', Georgia, 'Times New Roman', serif;
 
   position: absolute;
@@ -93,9 +93,9 @@
     radial-gradient(circle closest-side at 50% 50%,
       rgba(196, 165, 116, 0.05) 0%,
       rgba(163, 122, 74, 0.03) 28%,
-      rgba(111, 143, 174, 0.015) 56%,
-      rgba(111, 143, 174, 0.005) 80%,
-      rgba(111, 143, 174, 0) 100%);
+      rgba(106, 90, 156, 0.02) 56%,
+      rgba(106, 90, 156, 0.008) 80%,
+      rgba(106, 90, 156, 0) 100%);
 }
 
 /* Corona: two offset layers so the edge reads as light with volume, not a disc */
@@ -110,7 +110,7 @@
       rgba(196, 165, 116, 0.11) 28%,
       rgba(163, 122, 74, 0.06) 50%,
       rgba(163, 122, 74, 0.02) 74%,
-      rgba(111, 143, 174, 0) 100%);
+      rgba(106, 90, 156, 0) 100%);
 }
 .cc-star__corona--cool {
   width: calc(var(--cc-d) * 2.4);
@@ -118,9 +118,9 @@
   margin: calc(var(--cc-d) * -1.2) 0 0 calc(var(--cc-d) * -1.2);
   background:
     radial-gradient(ellipse 52% 46% at 46% 54%,
-      rgba(157, 184, 207, 0.028) 0%,
-      rgba(111, 143, 174, 0.016) 38%,
-      rgba(111, 143, 174, 0) 72%);
+      rgba(169, 163, 208, 0.03) 0%,
+      rgba(106, 90, 156, 0.02) 38%,
+      rgba(106, 90, 156, 0) 72%);
 }
 
 /* Stellar body */
@@ -201,9 +201,9 @@
   opacity: 0.5;
   /* No box, pill or border: a soft dark halo keeps the words legible over light */
   text-shadow:
-    0 0 3px rgba(3, 6, 13, 0.92),
-    0 0 12px rgba(3, 6, 13, 0.88),
-    0 0 26px rgba(3, 6, 13, 0.65),
+    0 0 3px rgba(5, 3, 12, 0.92),
+    0 0 12px rgba(5, 3, 12, 0.88),
+    0 0 26px rgba(5, 3, 12, 0.65),
     0 0 18px rgba(196, 165, 116, 0.1);
   will-change: transform, opacity;
   pointer-events: none;
