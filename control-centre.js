@@ -357,10 +357,12 @@
       s += '<linearGradient id="' + id + "-s-" + k + '" x1="0" y1="0" x2="0" y2="1">' +
         '<stop offset="0" stop-color="' + rgbS(t.spike) + '" stop-opacity="0"/>' +
         '<stop offset="1" stop-color="' + rgbS(t.spike) + '" stop-opacity="0.9"/></linearGradient>';
-      s += '<radialGradient id="' + id + "-d-" + k + '"><stop offset="0" stop-color="' + rgbS(t.core) + '" stop-opacity="1"/>' +
-        '<stop offset="0.45" stop-color="' + rgbS(t.glow) + '" stop-opacity="0.9"/>' +
-        '<stop offset="0.8" stop-color="' + rgbS(C.amber) + '" stop-opacity="0.35"/>' +
-        '<stop offset="1" stop-color="' + rgbS(C.amber) + '" stop-opacity="0"/></radialGradient>';
+      s += '<radialGradient id="' + id + "-d-" + k + '" cx="0.5" cy="0.5" r="0.5" fx="0.37" fy="0.34">' +
+        '<stop offset="0" stop-color="' + rgbS(C.light) + '" stop-opacity="1"/>' +
+        '<stop offset="0.3" stop-color="' + rgbS(t.core) + '" stop-opacity="1"/>' +
+        '<stop offset="0.62" stop-color="' + rgbS(t.glow) + '" stop-opacity="0.95"/>' +
+        '<stop offset="0.9" stop-color="' + rgbS(mixc(C.amber, C.blue, 0.5)) + '" stop-opacity="0.8"/>' +
+        '<stop offset="1" stop-color="' + rgbS(mixc(C.amber, C.blue, 0.5)) + '" stop-opacity="0"/></radialGradient>';
     });
     return "<defs>" + s + "</defs>";
   }
@@ -368,27 +370,34 @@
   function starMarkup(id, tint, feature) {
     var t = TINTS[tint];
     var glowR = feature ? 24 : 15;
-    var long = feature ? 56 : 36;
-    var mid = feature ? 22 : 15;
-    var core = feature ? 5.5 : 4.5;
-    var coreY = feature ? 17 : 13;
-    var disc = feature ? 7.5 : 4.6;
+    var long = feature ? 46 : 32;
+    var disc = feature ? 8.6 : 4.8;
     var g = 'url(#' + id + "-g-" + tint + ')';
+    var ring = rgbS(t.glow);
     var s = "";
     if (feature) {
-      // hairline rings echo the orbit language: one dotted, one solid
-      s += '<circle r="' + (glowR * 1.45).toFixed(1) + '" fill="none" stroke="' + rgbS(t.glow) + '" stroke-opacity="0.13" stroke-width="0.6"/>';
-      s += '<circle r="' + (glowR * 0.95).toFixed(1) + '" fill="none" stroke="' + rgbS(t.glow) +
-        '" stroke-opacity="0.3" stroke-width="0.8" stroke-dasharray="0.8 4.2" stroke-linecap="round"/>';
+      var rx = glowR * 0.95, ry = glowR * 0.3;
+      s += '<circle r="' + (glowR * 1.5).toFixed(1) + '" fill="none" stroke="' + ring + '" stroke-opacity="0.12" stroke-width="0.6"/>';
+      s += '<circle r="' + (glowR * 1.15).toFixed(1) + '" fill="none" stroke="' + ring +
+        '" stroke-opacity="0.26" stroke-width="0.8" stroke-dasharray="0.8 4.4" stroke-linecap="round"/>';
     }
-    s += '<circle r="' + (glowR * 1.4).toFixed(1) + '" fill="' + g + '" opacity="0.65"/>' +
+    s += '<circle r="' + (glowR * 1.4).toFixed(1) + '" fill="' + g + '" opacity="0.6"/>' +
       '<circle r="' + glowR + '" fill="' + g + '"/>' +
-      '<path d="' + star4(long * 0.09, long, 0.04) + '" fill="' + g + '" opacity="0.5"/>' +
-      '<path d="' + star4(long, long * 0.09, 0.04) + '" fill="' + g + '" opacity="0.5"/>' +
-      '<path d="' + star4(mid * 0.5, mid, 0.1) + '" fill="' + rgbS(t.glow) + '" opacity="0.3"/>' +
-      '<path d="' + star4(core, coreY, 0.09) + '" fill="' + rgbS(t.core) + '" opacity="0.7"/>' +
-      '<circle r="' + disc + '" fill="url(#' + id + "-d-" + tint + ')"/>' +
-      '<circle r="' + (feature ? 1.7 : 1.2) + '" fill="' + rgbS(mixc(t.core, C.light, 0.5)) + '" opacity="0.85"/>';
+      '<path d="' + star4(long * 0.08, long, 0.04) + '" fill="' + g + '" opacity="0.35"/>' +
+      '<path d="' + star4(long, long * 0.08, 0.04) + '" fill="' + g + '" opacity="0.35"/>';
+    if (feature) {   // far half of the tilted ring, behind the body
+      s += '<g transform="rotate(-22)"><path d="M' + (-rx) + ' 0A' + rx + ' ' + ry + ' 0 0 1 ' + rx + ' 0" fill="none" stroke="' +
+        ring + '" stroke-opacity="0.2" stroke-width="0.8"/></g>';
+    }
+    s += '<circle r="' + (disc * 1.7).toFixed(1) + '" fill="' + g + '" opacity="0.8"/>' +
+      '<circle r="' + disc + '" fill="url(#' + id + "-d-" + tint + ')"/>';
+    if (feature) {   // near half of the ring crossing in front, with a tiny satellite
+      var th = 1.15, mx = rx * Math.cos(th), my = ry * Math.sin(th);
+      s += '<g transform="rotate(-22)"><path d="M' + rx + ' 0A' + rx + ' ' + ry + ' 0 0 1 ' + (-rx) + ' 0" fill="none" stroke="' +
+        ring + '" stroke-opacity="0.5" stroke-width="0.9"/>' +
+        '<circle cx="' + mx.toFixed(1) + '" cy="' + my.toFixed(1) + '" r="3.2" fill="' + g + '" opacity="0.7"/>' +
+        '<circle cx="' + mx.toFixed(1) + '" cy="' + my.toFixed(1) + '" r="1.1" fill="' + rgbS(C.cream) + '" opacity="0.9"/></g>';
+    }
     return s;
   }
 
