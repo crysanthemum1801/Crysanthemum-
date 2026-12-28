@@ -487,6 +487,13 @@ async function run(){
     stage("Building and verifying the backup…"); progress(85);
     const exportedAt = new Date();
     const { payload, warnings } = buildPayload(raw, { exportedAt: exportedAt.toISOString(), projectId: firebaseConfig.projectId, collection: COLLECTION, serverCount });
+    try {                                             // constellations live in one document beside the stars
+      const snap = await fs.getDoc(fs.doc(db, "constellations", "all"));
+      payload.constellations = (snap.exists() && snap.data().items) || {};
+    } catch (e) {
+      payload.constellations = null;
+      warnings.push("constellations were NOT backed up (" + (e.code || "error") + ")");
+    }
     const jsonText = JSON.stringify(payload, null, 2);
     const bytes = new TextEncoder().encode(jsonText);
     const hash = await sha256Hex(bytes);
