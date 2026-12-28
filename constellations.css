@@ -2,8 +2,9 @@
 .con-modal { z-index: 150; }
 .con-modal .modal-card { max-height: 86vh; overflow-y: auto; }
 .con-modal .btn-binary, .con-bar .btn-binary { margin: 0.3rem 0.3rem 0 0; }
+.con-bar .btn-binary { display: inline-block; width: auto; }
 .con-row { border-top: 1px solid var(--border); padding: 0.7rem 0; }
 .con-row[hidden] { display: none; }
-.con-preview { width: 100%; height: 56px; fill: none; stroke: var(--accent); }
-.con-preview polyline { vector-effect: non-scaling-stroke; }
+.con-preview { width: 100%; height: 56px; fill: var(--accent-bright); }
+.con-bar .modal-date { margin: 0 0 0.2rem; }
 .con-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; text-align: center; background: var(--modal-bg); padding: 0.6rem 0.6rem max(0.6rem, env(safe-area-inset-bottom)); }
