@@ -4,7 +4,7 @@ window.ChrCon = (function () {
   let items = {}, started = false, draft = null, root = null, bar = null;
   const cache = new Map();                              // id -> sampled curve
   const seen = new Map(), glides = new Map();           // last drawn positions, and stars in flight
-  let loaded = false, grab = null;
+  let loaded = false, grab = null, free = false, hint = null;
   const $el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, fn, cls) => { const b = $el("button", cls || "btn-binary", text); b.type = "button"; b.addEventListener("click", fn); return b; };
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -18,8 +18,9 @@ window.ChrCon = (function () {
       for (let i = 0; i < n - 1; i++) {
         const [a, b, c, d] = e.slice(i, i + 4), k = (x, y) => Math.max(1e-3, Math.sqrt(dist(x, y)));
         const t1 = k(a, b), t2 = t1 + k(b, c), t3 = t2 + k(c, d);
-        for (let s = 1; s <= 24; s++) {
-          const t = t1 + (t2 - t1) * s / 24;
+        const steps = n > 13 ? 6 : 24;                  // long freehand paths need fewer
+        for (let s = 1; s <= steps; s++) {
+          const t = t1 + (t2 - t1) * s / steps;
           const A = mix(a, b, t / t1), B = mix(b, c, (t - t1) / (t2 - t1)), C = mix(c, d, (t - t2) / (t3 - t2));
           pts.push(mix(mix(A, B, t / t2), mix(B, C, (t - t1) / (t3 - t1)), (t - t1) / (t2 - t1)));
         }
@@ -32,10 +33,11 @@ window.ChrCon = (function () {
       ax: (Math.min(...xs) + Math.max(...xs)) / 2, ay: (Math.min(...ys) + Math.max(...ys)) / 2 };
   }
   function at(c, u) {
+    if (c.pts.length < 2) return c.pts[0];
     const d = u * c.total;
-    let i = 1;
-    while (i < c.pts.length - 1 && c.len[i] < d) i++;
-    return c.pts.length < 2 ? c.pts[0] : mix(c.pts[i - 1], c.pts[i], (d - c.len[i - 1]) / ((c.len[i] - c.len[i - 1]) || 1));
+    let lo = 1, hi = c.pts.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (c.len[mid] < d) lo = mid + 1; else hi = mid; }
+    return mix(c.pts[lo - 1], c.pts[lo], (d - c.len[lo - 1]) / ((c.len[lo] - c.len[lo - 1]) || 1));
   }
 
   async function listen() {
@@ -61,28 +63,36 @@ window.ChrCon = (function () {
     }
     const all = Object.entries(items).filter(([id]) => !draft || id !== draft.id);
     if (draft) all.push([draft.id, draft]);
-    const cx = cam.x + canvas.width / 2, cy = cam.y + canvas.height / 2;
+    const cx = cam.x + canvas.width / 2, cy = cam.y + canvas.height / 2, shown = [];
     for (const [id, it] of all) {
       let c = it === draft ? curve(it.path) : cache.get(id);
       if (!c) cache.set(id, c = curve(it.path));
       const m = it.members.map(q => byId.get(q.starId)).filter(Boolean);
-      if (!m.length || !c.pts.length) { if (it === draft) line(c, [], 0, 0, ts); continue; }
+      if (!m.length || !c.pts.length) { if (it === draft) shown.push({ id, c, it, m: [] }); continue; }
       // flat while editing or with reduced motion; otherwise depth grows away from the shape's centre
       const flat = it === draft || binaryReduceMotion;
       const dx = flat ? 0 : cx - c.ax, dy = flat ? 0 : cy - c.ay;
-      const lags = m.map(s => PX_LAG[pxLayerOf(s)]);
       m.forEach((s, i) => {
         const q = at(c, it.members.find(r => r.starId === s.id).t), l = pxLayerOf(s);
         s.x = q[0] + PX_LAG[l] * dx - pxOX[l];
         s.y = q[1] + PX_LAG[l] * dy - pxOY[l];
         s.cid = id;
+        s.ct = it.members.find(r => r.starId === s.id).t;
       });
-      line(c, lags, dx, dy, ts);
+      shown.push({ id, c, it, m, dx, dy });
+    }
+    glide(byId, ts);
+    for (const { id, c, it, m, dx = 0, dy = 0 } of shown) {   // after gliding, so ends meet the drawn stars exactly
+      if (it === draft) guide(c, m, dx, dy);
+      pulse(id, c, m, ts);
       if (it === draft) for (const p of pairs(it.path)) {
         ctx.beginPath(); ctx.arc(p[0], p[1], 6 / cam.zoom, 0, Math.PI * 2);
         ctx.lineWidth = 1 / cam.zoom; ctx.strokeStyle = "rgba(226,218,208,0.6)"; ctx.stroke();
       }
     }
+  }
+
+  function glide(byId, ts) {
     for (const [id, s] of byId) {                       // joining or leaving is a short glide, never a jump
       const was = seen.get(id), l = pxLayerOf(s);
       if (was && was.cid !== s.cid && !binaryReduceMotion) glides.set(id, { x: was.x, y: was.y, t0: ts });
@@ -96,33 +106,70 @@ window.ChrCon = (function () {
     }
   }
 
-  function line(c, lags, dx, dy, ts) {
-    if (c.pts.length < 2) {
-      if (c.pts.length) { const s = 14 / cam.zoom; ctx.drawImage(binaryGrainSprite("236,228,218"), c.pts[0][0] - s / 2, c.pts[0][1] - s / 2, s, s); }
-      return;
-    }
-    const n = lags.length;
-    const point = (u) => {                              // lag is interpolated between neighbouring stars
-      const k = u * Math.max(0, n - 1), i = Math.floor(k), a = lags[i] || 0, b = lags[Math.min(n - 1, i + 1)] || 0;
-      const l = a + (b - a) * (k - i), p = at(c, u);
-      return [p[0] + l * dx, p[1] + l * dy];
-    };
-    const P = []; for (let i = 0; i <= 64; i++) P.push(point(i / 64));
-    const vw = canvas.width / cam.zoom / 2 + 40, vh = canvas.height / cam.zoom / 2 + 40;
+  function guide(c, m) {                                // shaping aid, only while editing
+    if (c.pts.length < 2) return;
+    ctx.save(); ctx.setLineDash([3 / cam.zoom, 9 / cam.zoom]); ctx.lineWidth = 1 / cam.zoom; ctx.strokeStyle = "rgba(170,160,255,0.35)";
+    ctx.beginPath(); c.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.restore();
+  }
+
+  // A small wandering light: star to star, with a fading trail about three stars long. Nothing stays behind.
+  function pulse(id, c, members, ts) {
+    if (members.length < 2 || c.pts.length < 2) return;
+    const list = [...members].sort((a, b) => a.ct - b.ct), n = list.length;
+    const P = list.map(s => [s.x + pxWx(s), s.y + pxWy(s)]);             // exactly where each star is drawn
+    const Q = list.map(s => at(c, s.ct));
+    const vw = canvas.width / cam.zoom / 2 + 120, vh = canvas.height / cam.zoom / 2 + 120;
     const mx = cam.x + canvas.width / 2, my = cam.y + canvas.height / 2;
     if (P.every(p => p[0] < mx - vw) || P.every(p => p[0] > mx + vw) || P.every(p => p[1] < my - vh) || P.every(p => p[1] > my + vh)) return;
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter"; ctx.lineCap = ctx.lineJoin = "round";
-    ctx.strokeStyle = "rgba(226,218,208,0.2)";
-    ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
-    ctx.lineWidth = Math.max(4, 3.6 / cam.zoom); ctx.globalAlpha = 0.28; ctx.stroke();
-    ctx.lineWidth = Math.max(0.8, 0.9 / cam.zoom); ctx.globalAlpha = 1; ctx.stroke();
-    const u = (ts / 9000) % 1.3;                        // first to last, then a short rest
-    if (u <= 1 && !binaryReduceMotion) {
-      const p = point(u), g = Math.max(1, 0.6 / cam.zoom), s = Math.sin(u * Math.PI);
-      ctx.globalAlpha = 0.18 * s; ctx.drawImage(binaryGasSprite("232,224,214"), p[0] - 7 * g, p[1] - 7 * g, 14 * g, 14 * g);
-      ctx.globalAlpha = 0.7 * s; ctx.drawImage(binaryGrainSprite("236,228,218"), p[0] - 2.2 * g, p[1] - 2.2 * g, 4.4 * g, 4.4 * g);
+    const col = list.map(s => starColorPalette(s.color || "white")[1].split(",").map((v, i) => Math.round(v * 0.45 + [170, 160, 255][i] * 0.55)).join(","));
+    const DWELL = 240, DRAIN = 2100, REST = 700, arrive = [0], start = [], dur = [];
+    for (let i = 0; i < n - 1; i++) {
+      start[i] = arrive[i] + (i ? DWELL : 350);
+      dur[i] = Math.min(2400, 1000 + Math.abs(list[i + 1].ct - list[i].ct) * c.total * 1.1);
+      arrive[i + 1] = start[i] + dur[i];
     }
+    const total = arrive[n - 1] + DRAIN + REST;
+    let seed = 0; for (const ch of id) seed = (seed * 31 + ch.charCodeAt(0)) % 9973;   // constellations don't pulse in step
+    const T = (ts + seed) % total, z = cam.zoom, size = Math.max(1, 0.7 / z);
+    let h = 0;                                           // head position, counted in legs
+    for (let i = 0; i < n - 1; i++) if (T >= start[i]) { const f = Math.min(1, (T - start[i]) / dur[i]); h = i + (1 - Math.cos(Math.PI * f)) / 2; }
+    if (T > arrive[n - 1]) h = n - 1 + (T - arrive[n - 1]) / DRAIN * 3;
+
+    const point = (x) => {                               // the drawn path, pinned to the stars at both ends of a leg
+      const i = Math.min(n - 2, Math.floor(x)), f = x - i, q = at(c, list[i].ct + (list[i + 1].ct - list[i].ct) * f);
+      const ex = (P[i][0] - Q[i][0]) * (1 - f) + (P[i + 1][0] - Q[i + 1][0]) * f;
+      const ey = (P[i][1] - Q[i][1]) * (1 - f) + (P[i + 1][1] - Q[i + 1][1]) * f;
+      const sway = Math.sin(Math.PI * f) * Math.sin(f * 9 - ts / 420 + i * 2) * 4 * size;   // zero at every star
+      return [q[0] + ex + sway * 0.7, q[1] + ey + sway];
+    };
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const dot = (sprite, p, r, a) => { if (a > 0.01) { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(sprite, p[0] - r, p[1] - r, r * 2, r * 2); } };
+    if (!binaryReduceMotion) {
+      const from = Math.max(0, h - 3), to = Math.min(n - 1, h);
+      const steps = Math.ceil((to - from) * 16);
+      let last = steps > 0 ? point(from) : null;
+      for (let k = 1; k <= steps; k++) {
+        const x = from + (to - from) * k / steps, p = point(x), life = Math.pow(Math.max(0, 1 - (h - x) / 3), 1.6);
+        const i = Math.min(n - 2, Math.floor(x));
+        ctx.strokeStyle = "rgb(" + col[i] + ")";
+        ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]);
+        ctx.globalAlpha = life * 0.16; ctx.lineWidth = (2 + 7 * life) * size; ctx.stroke();
+        ctx.globalAlpha = life * 0.5; ctx.lineWidth = (0.4 + 1.3 * life) * size; ctx.stroke();
+        if (k % 5 === 0) dot(binaryGrainSprite(col[i]), [p[0] + Math.sin(k * 7 + ts / 300) * 4 * size, p[1] + Math.cos(k * 5 + ts / 360) * 4 * size], 1.6 * size, life * 0.6);
+        last = p;
+      }
+      const a = Math.min(1, T / 350) * Math.max(0, 1 - Math.max(0, h - (n - 1))), i = Math.min(n - 2, Math.floor(to)), head = point(to);
+      dot(binaryGasSprite(col[i]), head, 11 * size, a * 0.7);
+      dot(binaryGrainSprite(col[i]), head, 3.2 * size, a);
+    }
+    list.forEach((s, i) => {                             // each star answers as the light reaches it
+      const age = T - arrive[i];
+      if (age < 0 || age > 1000) return;
+      const e = age < 160 ? age / 160 : 1 - (age - 160) / 840, glow = e * e * (3 - 2 * e);
+      dot(binaryGasSprite(col[i]), P[i], (16 + 8 * glow) * size, glow * 0.95);
+      dot(binaryGrainSprite(col[i]), P[i], 6 * size, glow * 0.6);
+    });
     ctx.restore();
   }
 
@@ -183,6 +230,12 @@ window.ChrCon = (function () {
   }
   function move(x, y) {
     const w = screenToWorld(x, y);
+    if (grab.stroke) {
+      const p = [w.x, w.y], s = grab.stroke;
+      if (!s.length || dist(s[s.length - 1], p) > 4 / cam.zoom) s.push(p);
+      if (s.length > 1) draft.path = s.slice(-600).flatMap(q => [Math.round(q[0]), Math.round(q[1])]);
+      return;
+    }
     if (grab.point !== undefined) { draft.path[grab.point] = Math.round(w.x); draft.path[grab.point + 1] = Math.round(w.y); return; }
     const c = curve(draft.path), m = draft.members, i = grab.star, gap = 70 / c.total;
     let n = 0;
@@ -193,25 +246,54 @@ window.ChrCon = (function () {
   function pointer(e) {                                  // runs before the sky's own handlers
     if (!draft) return;
     if (e.touches && e.touches.length > 1) { grab = null; return; }    // a second finger means pinch
+    if (e.type === "mousemove" && grab && !e.buttons) grab = null;
     const t = e.touches ? e.touches[0] : e;
-    if (e.type === "touchstart" || e.type === "mousedown") { if (e.target !== canvas) return; grab = pick(t.clientX, t.clientY); if (!grab) return; }
+    if (e.type === "touchstart" || e.type === "mousedown") { if (e.target !== canvas) return; grab = free ? { stroke: [] } : pick(t.clientX, t.clientY); if (!grab) return;
+      if (grab.stroke) move(t.clientX, t.clientY); }
     else if (!grab) return;
     else if (e.type === "touchmove" || e.type === "mousemove") move(t.clientX, t.clientY);
     e.preventDefault(); e.stopPropagation();
+    if (grab.stroke && (e.type === "touchend" || e.type === "mouseup")) finish(grab.stroke);
     if (e.type === "touchend" || e.type === "touchcancel" || e.type === "click" || (e.type === "mouseup" && grab.point === undefined && grab.star === undefined)) grab = null;
   }
   for (const n of ["touchstart", "touchmove", "touchend", "touchcancel", "mousedown", "mousemove", "mouseup", "click"])
     window.addEventListener(n, pointer, { capture: true, passive: false });
   function draw() {
     close(); closeControlCentre();
+    free = false;
     bar = $el("div", "con-bar");
-    bar.append($el("span", "modal-date", "tap the sky to shape it (up to 12 points)"),
+    const say = () => free ? "draw with one finger. two fingers move the sky." : "tap up to " + draft.members.length + " points, or draw freehand.";
+    hint = $el("p", "modal-date", say());
+    const mode = btn("draw freehand", () => { free = !free; mode.textContent = free ? "tap points" : "draw freehand"; hint.textContent = say(); });
+    bar.append(hint, mode,
       btn("undo point", () => draft.path.splice(-2)), btn("clear", () => draft.path.length = 0),
       btn("even out", () => draft.members.forEach((m, i) => m.t = i / (draft.members.length - 1))),
       btn("cancel", leave), btn("save", save));
     document.body.appendChild(bar);
   }
-  function tap(w) { if (draft.path.length < 24) draft.path.push(Math.round(w.x), Math.round(w.y)); }
+  function tap(w) {
+    if (free) return;
+    if (draft.path.length < draft.members.length * 2) draft.path.push(Math.round(w.x), Math.round(w.y));
+    else hint.textContent = "one point per star (" + draft.members.length + "). undo, drag a point, or draw freehand.";
+  }
+  // Turns a finger stroke into a light set of control points (Douglas-Peucker, at most 64).
+  function simplify(pts, eps) {
+    const a = pts[0], b = pts[pts.length - 1], L = dist(a, b) || 1;
+    let far = 0, at_ = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const p = pts[i], u = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (L * L)));
+      const d = dist(p, mix(a, b, u));
+      if (d > far) { far = d; at_ = i; }
+    }
+    return far > eps ? [...simplify(pts.slice(0, at_ + 1), eps).slice(0, -1), ...simplify(pts.slice(at_), eps)] : [a, b];
+  }
+  function finish(stroke) {
+    if (stroke.length < 2) return;
+    let eps = 5 / cam.zoom, out = simplify(stroke, eps);
+    while (out.length > 64) out = simplify(stroke, eps *= 1.4);
+    draft.path = out.flatMap(p => [Math.round(p[0]), Math.round(p[1])]);
+    draft.members.forEach((m, i) => m.t = i / (draft.members.length - 1));
+  }
 
   function shell(title) {
     root.replaceChildren();
@@ -224,9 +306,13 @@ window.ChrCon = (function () {
   function preview(it) {
     const c = curve(it.path), xs = c.pts.map(p => p[0]), ys = c.pts.map(p => p[1]);
     const x = Math.min(...xs) - 30, y = Math.min(...ys) - 30, w = Math.max(...xs) - x + 30, h = Math.max(...ys) - y + 30;
-    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), l = document.createElementNS(ns, "polyline");
+    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
     svg.setAttribute("viewBox", [x, y, w, h].join(" ")); svg.setAttribute("class", "con-preview");
-    l.setAttribute("points", c.pts.join(" ")); svg.appendChild(l);
+    for (const m of it.members) {
+      const p = at(c, m.t), dot = document.createElementNS(ns, "circle");
+      dot.setAttribute("cx", p[0]); dot.setAttribute("cy", p[1]); dot.setAttribute("r", Math.max(w, h * 4) / 110);
+      svg.appendChild(dot);
+    }
     return svg;
   }
   function list() {
