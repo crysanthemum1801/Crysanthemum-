@@ -3,7 +3,7 @@
    Cloudflare Worker, Apps Script, Google Fonts, gstatic) and every non-GET request is left
    completely alone, so auth, Firestore and media behave exactly as before.
    Bump CACHE_VERSION on each deployment that changes shell files. */
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v4";
 const CACHE_PREFIX  = "chrysanthemum-shell-";
 const CACHE_NAME    = CACHE_PREFIX + CACHE_VERSION;
 
@@ -17,7 +17,7 @@ const OFFLINE = u("offline.html");
 const PRECACHE_REQUIRED = [u("./"), INDEX, u("manifest.webmanifest")];
 // OPTIONAL: cached when available; a missing/404 file here never blocks the service worker from installing.
 const PRECACHE_OPTIONAL = [
-  OFFLINE, u("style.css"), u("app.js"), u("media.js"),
+  OFFLINE, u("style.css"), u("app.js"), u("media.js"), u("constellations.js"), u("constellations.css"),
   u("icons/icon-192.png"), u("icons/icon-512.png"), u("icons/icon-maskable-512.png"),
   u("icons/apple-touch-icon.png"), u("icons/favicon-48.png")
 ];
