@@ -3,7 +3,7 @@
    Cloudflare Worker, Apps Script, Google Fonts, gstatic) and every non-GET request is left
    completely alone, so auth, Firestore and media behave exactly as before.
    Bump CACHE_VERSION on each deployment that changes shell files. */
-const CACHE_VERSION = "v4";
+const CACHE_VERSION = "v5";
 const CACHE_PREFIX  = "chrysanthemum-shell-";
 const CACHE_NAME    = CACHE_PREFIX + CACHE_VERSION;
 
