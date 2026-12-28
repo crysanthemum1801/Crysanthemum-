@@ -112,63 +112,94 @@ window.ChrCon = (function () {
     ctx.beginPath(); c.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.restore();
   }
 
-  // A small wandering light: star to star, with a fading trail about three stars long. Nothing stays behind.
+  // A cosmic signal: a hairline of light that exists only while energy passes, straight from star to star.
+  // Each flight is kept as (leg, fraction), so speed stays even on screen and panning never makes it jump.
+  const flights = new Map(), SPEED = 850;
   function pulse(id, c, members, ts) {
     if (members.length < 2 || c.pts.length < 2) return;
     const list = [...members].sort((a, b) => a.ct - b.ct), n = list.length;
     const P = list.map(s => [s.x + pxWx(s), s.y + pxWy(s)]);             // exactly where each star is drawn
-    const Q = list.map(s => at(c, s.ct));
-    const vw = canvas.width / cam.zoom / 2 + 120, vh = canvas.height / cam.zoom / 2 + 120;
+    const z = cam.zoom, size = Math.max(1, 0.7 / z);
+    const vw = canvas.width / z / 2 + 120, vh = canvas.height / z / 2 + 120;
     const mx = cam.x + canvas.width / 2, my = cam.y + canvas.height / 2;
     if (P.every(p => p[0] < mx - vw) || P.every(p => p[0] > mx + vw) || P.every(p => p[1] < my - vh) || P.every(p => p[1] > my + vh)) return;
-    const col = list.map(s => starColorPalette(s.color || "white")[1].split(",").map((v, i) => Math.round(v * 0.45 + [170, 160, 255][i] * 0.55)).join(","));
-    const DWELL = 240, DRAIN = 2100, REST = 700, arrive = [0], start = [], dur = [];
-    for (let i = 0; i < n - 1; i++) {
-      start[i] = arrive[i] + (i ? DWELL : 350);
-      dur[i] = Math.min(2400, 1000 + Math.abs(list[i + 1].ct - list[i].ct) * c.total * 1.1);
-      arrive[i + 1] = start[i] + dur[i];
-    }
-    const total = arrive[n - 1] + DRAIN + REST;
-    let seed = 0; for (const ch of id) seed = (seed * 31 + ch.charCodeAt(0)) % 9973;   // constellations don't pulse in step
-    const T = (ts + seed) % total, z = cam.zoom, size = Math.max(1, 0.7 / z);
-    let h = 0;                                           // head position, counted in legs
-    for (let i = 0; i < n - 1; i++) if (T >= start[i]) { const f = Math.min(1, (T - start[i]) / dur[i]); h = i + (1 - Math.cos(Math.PI * f)) / 2; }
-    if (T > arrive[n - 1]) h = n - 1 + (T - arrive[n - 1]) / DRAIN * 3;
+    const col = list.map(s => starColorPalette(s.color || "white")[1].split(",").map((v, i) => Math.round(v * 0.45 + [170, 160, 255][i] * 0.55)));
 
-    const point = (x) => {                               // the drawn path, pinned to the stars at both ends of a leg
-      const i = Math.min(n - 2, Math.floor(x)), f = x - i, q = at(c, list[i].ct + (list[i + 1].ct - list[i].ct) * f);
-      const ex = (P[i][0] - Q[i][0]) * (1 - f) + (P[i + 1][0] - Q[i + 1][0]) * f;
-      const ey = (P[i][1] - Q[i][1]) * (1 - f) + (P[i + 1][1] - Q[i + 1][1]) * f;
-      const sway = Math.sin(Math.PI * f) * Math.sin(f * 9 - ts / 420 + i * 2) * 4 * size;   // zero at every star
-      return [q[0] + ex + sway * 0.7, q[1] + ey + sway];
+    const D = [], S = [0];                               // drawn length of each leg, and distance to each star
+    for (let i = 0; i < n - 1; i++) { D.push(Math.max(1, dist(P[i], P[i + 1]))); S.push(S[i] + D[i]); }
+    const L = S[n - 1], mean = L / (n - 1);
+    const T = Math.min(2.5 * mean, Math.max(0.8 * mean, 0.75 * L));      // lit length: about 2.5 legs
+    const H = T * 0.4;                                   // half the pulse; the last fifth of T is afterglow
+
+    let f = flights.get(id), step;
+    if (f) step = SPEED * Math.min(100, Math.max(0, ts - f.t)) / 1000;
+    else {                                               // first sight: start each constellation at its own point
+      let seed = 0; for (const ch of id) seed = (seed * 31 + ch.charCodeAt(0)) % 9973;
+      flights.set(id, f = { leg: 0, u: 0, over: 0 });
+      step = seed % (L + T);
+    }
+    f.t = ts;
+    while (step > 0 && f.leg < n - 1) {
+      const left = (1 - f.u) * D[f.leg];
+      if (step < left) { f.u += step / D[f.leg]; step = 0; }
+      else { step -= left; f.leg++; f.u = 0; }
+    }
+    f.over += step;                                      // distance travelled beyond the last star
+    if (f.over > T + SPEED * 0.7) f.leg = f.u = f.over = 0;
+    const front = f.leg < n - 1 ? S[f.leg] + f.u * D[f.leg] : L + f.over;
+    const crest = front - H;
+
+    // Light at a distance d behind the leading edge: a symmetric swell (no head, no point) and a short afterglow.
+    const light = (d) => {
+      if (d <= 0 || d >= T) return [0, 0];
+      const p = d < 2 * H ? Math.pow(Math.sin(Math.PI * d / (2 * H)), 2) : 0;
+      const after = d > H ? 0.3 * Math.pow((T - d) / (T - H), 2) : 0;
+      return [Math.max(p, after), p];
     };
+    const rgba = (v, a) => "rgba(" + v.map(Math.round).join(",") + "," + a.toFixed(3) + ")";
+    const dot = (sprite, p, r, a) => { if (a > 0.01) { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(sprite, p[0] - r, p[1] - r, r * 2, r * 2); } };
+
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    const dot = (sprite, p, r, a) => { if (a > 0.01) { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(sprite, p[0] - r, p[1] - r, r * 2, r * 2); } };
-    if (!binaryReduceMotion) {
-      const from = Math.max(0, h - 3), to = Math.min(n - 1, h);
-      const steps = Math.ceil((to - from) * 16);
-      let last = steps > 0 ? point(from) : null;
-      for (let k = 1; k <= steps; k++) {
-        const x = from + (to - from) * k / steps, p = point(x), life = Math.pow(Math.max(0, 1 - (h - x) / 3), 1.6);
-        const i = Math.min(n - 2, Math.floor(x));
-        ctx.strokeStyle = "rgb(" + col[i] + ")";
-        ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]);
-        ctx.globalAlpha = life * 0.16; ctx.lineWidth = (2 + 7 * life) * size; ctx.stroke();
-        ctx.globalAlpha = life * 0.5; ctx.lineWidth = (0.4 + 1.3 * life) * size; ctx.stroke();
-        if (k % 5 === 0) dot(binaryGrainSprite(col[i]), [p[0] + Math.sin(k * 7 + ts / 300) * 4 * size, p[1] + Math.cos(k * 5 + ts / 360) * 4 * size], 1.6 * size, life * 0.6);
-        last = p;
+    ctx.lineCap = "butt";
+    if (!binaryReduceMotion) for (let i = 0; i < n - 1; i++) {
+      const from = Math.max(S[i], front - T), to = Math.min(S[i + 1], front);
+      if (to - from < 0.5) continue;
+      const u0 = (from - S[i]) / D[i], u1 = (to - S[i]) / D[i];
+      const a = mix(P[i], P[i + 1], u0), b = mix(P[i], P[i + 1], u1);
+      const aura = ctx.createLinearGradient(a[0], a[1], b[0], b[1]), core = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
+      for (let k = 0; k <= 8; k++) {
+        const x = from + (to - from) * k / 8, [w, p] = light(front - x), u = (x - S[i]) / D[i];
+        const hue = col[i].map((v, j) => v + (col[i + 1][j] - v) * u);
+        aura.addColorStop(k / 8, rgba(hue, w));
+        core.addColorStop(k / 8, rgba(hue.map(v => v + (255 - v) * p * p), Math.pow(w, 1.4)));
       }
-      const a = Math.min(1, T / 350) * Math.max(0, 1 - Math.max(0, h - (n - 1))), i = Math.min(n - 2, Math.floor(to)), head = point(to);
-      dot(binaryGasSprite(col[i]), head, 11 * size, a * 0.7);
-      dot(binaryGrainSprite(col[i]), head, 3.2 * size, a);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+      ctx.globalAlpha = 0.07; ctx.strokeStyle = aura; ctx.lineWidth = 8 * size; ctx.stroke();
+      ctx.globalAlpha = 0.18; ctx.lineWidth = 3 * size; ctx.stroke();
+      ctx.globalAlpha = 0.95; ctx.strokeStyle = core; ctx.lineWidth = size; ctx.stroke();
+
+      // stardust: still motes beside the strand that glint once the crest has gone by
+      const nx = -(P[i + 1][1] - P[i][1]) / D[i], ny = (P[i + 1][0] - P[i][0]) / D[i];
+      ctx.fillStyle = "rgb(" + col[i].join(",") + ")";
+      for (let k = 0; k < 5; k++) {
+        const u = (k + ((i * 7 + k * 5) % 9) / 9) / 5, age = (crest - S[i] - u * D[i]) / (T - H);
+        if (age <= 0 || age >= 1) continue;
+        const p = mix(P[i], P[i + 1], u), off = (((i * 37 + k * 17) % 11) - 5) * size;
+        ctx.globalAlpha = 0.6 * Math.sin(Math.PI * age);
+        ctx.fillRect(p[0] + nx * off, p[1] + ny * off, 1.2 * size, 1.2 * size);
+      }
     }
-    list.forEach((s, i) => {                             // each star answers as the light reaches it
-      const age = T - arrive[i];
-      if (age < 0 || age > 1000) return;
-      const e = age < 160 ? age / 160 : 1 - (age - 160) / 840, glow = e * e * (3 - 2 * e);
-      dot(binaryGasSprite(col[i]), P[i], (16 + 8 * glow) * size, glow * 0.95);
-      dot(binaryGrainSprite(col[i]), P[i], 6 * size, glow * 0.6);
+    list.forEach((star, i) => {                          // the star receives the energy, then sends it on
+      const age = (crest - S[i]) / SPEED * 1000;
+      if (age < -60 || age > 600) return;
+      const e = age < 60 ? (age + 60) / 120 : 1 - (age - 60) / 540, hue = col[i].join(",");
+      dot(binaryGasSprite(hue), P[i], (15 + 8 * e) * size, e * e * 0.95);
+      dot(binaryGrainSprite(hue), P[i], 6 * size, e * e * 0.6);
+      const q = age / 450;
+      if (binaryReduceMotion || q < 0 || q >= 1) return;
+      ctx.globalAlpha = 0.4 * (1 - q) * (1 - q); ctx.strokeStyle = "rgb(" + hue + ")"; ctx.lineWidth = 0.8 * size;
+      ctx.beginPath(); ctx.arc(P[i][0], P[i][1], (5 + 17 * q * (2 - q)) * size, 0, Math.PI * 2); ctx.stroke();
     });
     ctx.restore();
   }
