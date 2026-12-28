@@ -127,6 +127,41 @@ const WORLD = 6000;
 const MSG_WRONG = "the stars don't recognize that.", MSG_WAIT = "too many tries. rest a little, then try again.", MSG_FAILED = "the stars can't be reached right now. try again in a moment.";
 
 let stars = new Map();      // id -> { id, title, link, base, cur }
+let cons = {};              // constellation id -> { name, members, path, ... }
+const shownAt = s => s.con || s.cur;          // where the star is drawn (cur x/y stays its home spot)
+function curve(flat){                     // same curve as the website (centripetal Catmull-Rom)
+  const p = []; for (let i = 0; i < flat.length; i += 2) p.push([flat[i], flat[i + 1]]);
+  const mix = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  const k = (a, b) => Math.max(1e-3, Math.sqrt(Math.hypot(a[0] - b[0], a[1] - b[1])));
+  const pts = p.slice(0, 1), n = p.length;
+  if (n > 1){
+    const e = [mix(p[1], p[0], 2), ...p, mix(p[n - 2], p[n - 1], 2)];
+    for (let i = 0; i < n - 1; i++){
+      const [a, b, c, d] = e.slice(i, i + 4), t1 = k(a, b), t2 = t1 + k(b, c), t3 = t2 + k(c, d);
+      for (let j = 1; j <= 24; j++){
+        const t = t1 + (t2 - t1) * j / 24, B = mix(b, c, (t - t1) / (t2 - t1));
+        pts.push(mix(mix(mix(a, b, t / t1), B, t / t2), mix(B, mix(c, d, (t - t2) / (t3 - t2)), (t - t1) / (t3 - t1)), (t - t1) / (t2 - t1)));
+      }
+    }
+  }
+  return pts;
+}
+function at(pts, u){
+  const len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const d = u * len[len.length - 1]; let i = 1; while (i < pts.length - 1 && len[i] < d) i++;
+  const a = pts[i - 1] || pts[0], b = pts[i] || pts[0], f = (d - len[i - 1]) / ((len[i] - len[i - 1]) || 1) || 0;
+  return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f };
+}
+async function loadCons(){
+  try { const snap = await withTimeout(getDocFromServer(doc(db, "constellations", "all")), 15000); cons = (snap.exists() && snap.data().items) || {}; }
+  catch (_) { cons = {}; msg("Constellations couldn't be loaded; stars show at their home spots.", "bad"); }
+  for (const s of stars.values()) s.con = null;
+  for (const c of Object.values(cons)){
+    c.pts = curve(c.path);
+    for (const m of c.members){ const s = stars.get(m.starId); if (s) s.con = { name: c.name, ...at(c.pts, m.t) }; }
+  }
+  refreshUI();
+}
 let skipped = 0, sel = null, saving = false, loading = false, loaded = false, busyOp = false;
 let view = { x: 0, y: 0, k: 1 };
 let dirtyDraw = true, rearr = false;
@@ -247,6 +282,7 @@ async function load(){
     });
     stars = next; loaded = true; lastFailed = false;
     if (sel && !stars.has(sel)) sel = null;
+    await loadCons();
     fit();
     msg(stars.size + " stars loaded" + (skipped ? " (" + skipped + " without a valid position are not shown and are untouched)" : "") + ".", "ok");
   } catch (e){
@@ -321,11 +357,23 @@ $("del").onclick = async () => {
   const id = s.id;
   try {
     const refs = await withTimeout(getDocsFromServer(query(collection(db, "stars"), where("linkedStarId", "==", id))), 20000);
-    const batch = writeBatch(db);
-    const unlinked = [];
-    refs.forEach(d => { if (d.id !== id){ batch.update(d.ref, { linkedStarId: deleteField() }); unlinked.push(d.id); } });
-    batch.delete(doc(db, "stars", id));
-    await withTimeout(batch.commit(), 20000);
+    let unlinked = [];
+    await withTimeout(runTransaction(db, async tx => {
+      const conRef = doc(db, "constellations", "all"), snap = await tx.get(conRef);
+      const items = (snap.exists() && snap.data().items) || {};
+      let changed = false;
+      for (const [cid, c] of Object.entries(items)){
+        const members = c.members.filter(m => m.starId !== id);
+        if (members.length === c.members.length) continue;
+        changed = true;
+        if (members.length < 2) delete items[cid];            // a constellation needs two stars
+        else items[cid] = { ...c, members, rev: c.rev + 1, updatedAt: Date.now() };
+      }
+      unlinked = [];
+      refs.forEach(d => { if (d.id !== id){ tx.update(d.ref, { linkedStarId: deleteField() }); unlinked.push(d.id); } });
+      tx.delete(doc(db, "stars", id));
+      if (changed) tx.set(conRef, { schema: 1, items });
+    }), 20000);
     finishDelete(id, unlinked);
   } catch (e){
     let gone = false;
@@ -338,6 +386,7 @@ $("del").onclick = async () => {
   } finally { busyOp = false; refreshUI(); }
 };
 function finishDelete(id, unlinked){
+  loadCons();
   stars.delete(id);
   for (const s of stars.values()) if (s.link === id || (unlinked && unlinked.includes(s.id))) s.link = null;
   if (sel === id) sel = null;
@@ -358,7 +407,7 @@ function fillPanel(){
   if (!s) return;
   $("pTitle").textContent = s.title || "Untitled star";
   $("pId").textContent = s.id;
-  $("pPos").textContent = "x " + r1(s.cur.x) + " · y " + r1(s.cur.y) + (Object.keys(changes(s)).length ? " · unsaved" : "");
+  $("pPos").textContent = (s.con ? "in constellation “" + s.con.name + "” · home " : "") + "x " + r1(s.cur.x) + " · y " + r1(s.cur.y) + (Object.keys(changes(s)).length ? " · unsaved" : "");
   const types = ["standard", "celestial", "nebula"];
   if (typeOf(s.base) === "both") types.push("both");
   $("fType").textContent = "";
@@ -399,7 +448,7 @@ const s2w = (x, y) => [(x - view.x) / view.k, (y - view.y) / view.k];
 function fit(){
   resize();
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const p of [...stars.values()].map(s => s.cur).concat(SPECIALS)){ x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+  for (const p of [...stars.values()].map(shownAt).concat(SPECIALS)){ x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
   const pad = 60, k = Math.min((W - pad * 2) / Math.max(1, x1 - x0), (H - pad * 2) / Math.max(1, y1 - y0), 2);
   view.k = Math.max(k, 0.02); view.x = W / 2 - (x0 + x1) / 2 * view.k; view.y = H / 2 - (y0 + y1) / 2 * view.k; dirtyDraw = true;
 }
@@ -430,7 +479,7 @@ $("rearrDone").onclick = () => setRearr(false);
 addEventListener("keydown", e => { if (e.key === "Escape" && rearr && $("ov").hidden && $("login").hidden) setRearr(false); });
 
 function drawStar(s, now){
-  const [x, y] = w2s(s.cur.x, s.cur.y), m = metrics(s, now), kk = view.k, c = s.cur;
+  const [x, y] = w2s(shownAt(s).x, shownAt(s).y), m = metrics(s, now), kk = view.k, c = s.cur;
   const reach = Math.max(m.gR, c.birthdayNebula ? Math.max(80 * kk, 16) : 0, 22 * m.sc * kk + 8) + 20;
   if (x < -reach || y < -reach || x > W + reach || y > H + reach) return;
   const [core, glow] = pal(c.color);
@@ -461,8 +510,12 @@ function draw(){
   for (const s of stars.values()){
     const p = s.link && stars.get(s.link);
     if (!p || (p.link === s.id && s.id > p.id)) continue;
+    if (s.con || p.con) continue;                  // old links are hidden for constellation members, as on the site
     const a = w2s(s.cur.x, s.cur.y), b = w2s(p.cur.x, p.cur.y);
     cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); cx.stroke();
+  }
+  for (const c of Object.values(cons)){
+    cx.beginPath(); (c.pts || []).forEach((q, i) => { const [x, y] = w2s(q[0], q[1]); i ? cx.lineTo(x, y) : cx.moveTo(x, y); }); cx.stroke();
   }
   for (const p of SPECIALS){
     const [x, y] = w2s(p.x, p.y), gr = Math.max(p.glow * kk, 10), g = cx.createRadialGradient(x, y, 0, x, y, gr);
@@ -479,7 +532,7 @@ function draw(){
 function hit(px, py, touch){
   const now = Date.now(); let best = null, bd = Infinity;
   for (const s of stars.values()){
-    const [x, y] = w2s(s.cur.x, s.cur.y), d = Math.hypot(x - px, y - py);
+    const [x, y] = w2s(shownAt(s).x, shownAt(s).y), d = Math.hypot(x - px, y - py);
     if (d <= Math.max(touch ? 22 : 14, metrics(s, now).coreR + 6) && d < bd){ bd = d; best = s; }
   }
   return best;
@@ -498,7 +551,7 @@ cv.addEventListener("pointerdown", e => {
     pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 }; return;
   }
   const s = hit(px, py, e.pointerType !== "mouse");
-  const canDrag = !!(rearr && s && loaded && !saving && !busyOp);
+  const canDrag = !!(rearr && s && !s.con && loaded && !saving && !busyOp);
   gest = { id: e.pointerId, sx: px, sy: py, lx: px, ly: py, s: s ? s.id : null, canDrag, dragging: false, panning: false, ox: 0, oy: 0, orig: null };
   if (canDrag){ const [wx, wy] = s2w(px, py); gest.ox = s.cur.x - wx; gest.oy = s.cur.y - wy; gest.orig = { x: s.cur.x, y: s.cur.y }; }
 });
