@@ -6,7 +6,7 @@ window.ChrCon = (function () {
   const seen = new Map(), glides = new Map();           // last drawn positions, and stars in flight
   let loaded = false, grab = null, free = false, hint = null;
   const $el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const btn = (text, fn, cls) => { const b = $el("button", cls || "btn-binary", text); b.type = "button"; b.addEventListener("click", fn); return b; };
+  const btn = (text, fn, cls) => { const b = $el("button", cls || "con-link", text); b.type = "button"; b.addEventListener("click", fn); return b; };
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const mix = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
   const pairs = (f) => { const p = []; for (let i = 0; i < f.length; i += 2) p.push([f[i], f[i + 1]]); return p; };
@@ -112,95 +112,46 @@ window.ChrCon = (function () {
     ctx.beginPath(); c.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.restore();
   }
 
-  // A cosmic signal: a hairline of light that exists only while energy passes, straight from star to star.
-  // Each flight is kept as (leg, fraction), so speed stays even on screen and panning never makes it jump.
-  const flights = new Map(), SPEED = 850;
+  // One small mote travels star to star, then the thread glimmers once. Each opportunity has a 1 in 4 chance.
+  const runs = new Map(), SPEED = 850, FLASH = 220, REST = 600, CHANCE = 0.25;
   function pulse(id, c, members, ts) {
-    if (members.length < 2 || c.pts.length < 2) return;
+    if (binaryReduceMotion || members.length < 2 || c.pts.length < 2) return;
     const list = [...members].sort((a, b) => a.ct - b.ct), n = list.length;
-    const P = list.map(s => [s.x + pxWx(s), s.y + pxWy(s)]);             // exactly where each star is drawn
-    const z = cam.zoom, size = Math.max(1, 0.7 / z);
-    const vw = canvas.width / z / 2 + 120, vh = canvas.height / z / 2 + 120;
-    const mx = cam.x + canvas.width / 2, my = cam.y + canvas.height / 2;
-    if (P.every(p => p[0] < mx - vw) || P.every(p => p[0] > mx + vw) || P.every(p => p[1] < my - vh) || P.every(p => p[1] > my + vh)) return;
-    const col = list.map(s => starColorPalette(s.color || "white")[1].split(",").map((v, i) => Math.round(v * 0.45 + [170, 160, 255][i] * 0.55)));
-
-    const D = [], S = [0];                               // drawn length of each leg, and distance to each star
-    for (let i = 0; i < n - 1; i++) { D.push(Math.max(1, dist(P[i], P[i + 1]))); S.push(S[i] + D[i]); }
-    const L = S[n - 1], mean = L / (n - 1);
-    const T = Math.min(2.5 * mean, Math.max(0.8 * mean, 0.75 * L));      // lit length: about 2.5 legs
-    const H = T * 0.4;                                   // half the pulse; the last fifth of T is afterglow
-
-    let f = flights.get(id), step;
-    if (f) step = SPEED * Math.min(100, Math.max(0, ts - f.t)) / 1000;
-    else {                                               // first sight: start each constellation at its own point
-      let seed = 0; for (const ch of id) seed = (seed * 31 + ch.charCodeAt(0)) % 9973;
-      flights.set(id, f = { leg: 0, u: 0, over: 0 });
-      step = seed % (L + T);
+    const P = list.map(s => [s.x + pxWx(s), s.y + pxWy(s)]);          // where each star is drawn, parallax included
+    const D = [];
+    for (let i = 0; i < n - 1; i++) D.push(Math.max(1, dist(P[i], P[i + 1])));
+    const travel = D.reduce((a, b) => a + b, 0) / SPEED * 1000;
+    let r = runs.get(id);
+    if (!r || ts >= r.next) {                                          // roll once per cycle, never per frame
+      r = { on: Math.random() < CHANCE, leg: 0, u: 0, last: ts, flash: 0, next: ts + travel + FLASH + REST };
+      runs.set(id, r);
     }
-    f.t = ts;
-    while (step > 0 && f.leg < n - 1) {
-      const left = (1 - f.u) * D[f.leg];
-      if (step < left) { f.u += step / D[f.leg]; step = 0; }
-      else { step -= left; f.leg++; f.u = 0; }
+    if (!r.on) return;
+    let step = SPEED * Math.min(100, ts - r.last) / 1000; r.last = ts;
+    while (step > 0 && r.leg < n - 1) {                                // leg + fraction: panning never makes it jump
+      const left = (1 - r.u) * D[r.leg];
+      if (step < left) { r.u += step / D[r.leg]; step = 0; } else { step -= left; r.leg++; r.u = 0; }
     }
-    f.over += step;                                      // distance travelled beyond the last star
-    if (f.over > T + SPEED * 0.7) f.leg = f.u = f.over = 0;
-    const front = f.leg < n - 1 ? S[f.leg] + f.u * D[f.leg] : L + f.over;
-    const crest = front - H;
-
-    // Light at a distance d behind the leading edge: a symmetric swell (no head, no point) and a short afterglow.
-    const light = (d) => {
-      if (d <= 0 || d >= T) return [0, 0];
-      const p = d < 2 * H ? Math.pow(Math.sin(Math.PI * d / (2 * H)), 2) : 0;
-      const after = d > H ? 0.3 * Math.pow((T - d) / (T - H), 2) : 0;
-      return [Math.max(p, after), p];
-    };
-    const rgba = (v, a) => "rgba(" + v.map(Math.round).join(",") + "," + a.toFixed(3) + ")";
-    const dot = (sprite, p, r, a) => { if (a > 0.01) { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(sprite, p[0] - r, p[1] - r, r * 2, r * 2); } };
-
+    const col = starColorPalette(list[Math.min(r.leg, n - 1)].color || "white")[1];
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.lineCap = "butt";
-    if (!binaryReduceMotion) for (let i = 0; i < n - 1; i++) {
-      const from = Math.max(S[i], front - T), to = Math.min(S[i + 1], front);
-      if (to - from < 0.5) continue;
-      const u0 = (from - S[i]) / D[i], u1 = (to - S[i]) / D[i];
-      const a = mix(P[i], P[i + 1], u0), b = mix(P[i], P[i + 1], u1);
-      const aura = ctx.createLinearGradient(a[0], a[1], b[0], b[1]), core = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
-      for (let k = 0; k <= 8; k++) {
-        const x = from + (to - from) * k / 8, [w, p] = light(front - x), u = (x - S[i]) / D[i];
-        const hue = col[i].map((v, j) => v + (col[i + 1][j] - v) * u);
-        aura.addColorStop(k / 8, rgba(hue, w));
-        core.addColorStop(k / 8, rgba(hue.map(v => v + (255 - v) * p * p), Math.pow(w, 1.4)));
+    const size = Math.max(1, 0.7 / cam.zoom);
+    if (r.leg < n - 1) {
+      r.next = Math.max(r.next, ts + FLASH + REST);
+      const p = mix(P[r.leg], P[r.leg + 1], r.u);
+      for (const [sprite, rad, a] of [[binaryGasSprite(col), 8, 0.35], [binaryGrainSprite(col), 3.5, 0.85]]) {
+        ctx.globalAlpha = a; ctx.drawImage(sprite, p[0] - rad * size, p[1] - rad * size, rad * 2 * size, rad * 2 * size);
       }
-      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
-      ctx.globalAlpha = 0.07; ctx.strokeStyle = aura; ctx.lineWidth = 8 * size; ctx.stroke();
-      ctx.globalAlpha = 0.18; ctx.lineWidth = 3 * size; ctx.stroke();
-      ctx.globalAlpha = 0.95; ctx.strokeStyle = core; ctx.lineWidth = size; ctx.stroke();
-
-      // stardust: still motes beside the strand that glint once the crest has gone by
-      const nx = -(P[i + 1][1] - P[i][1]) / D[i], ny = (P[i + 1][0] - P[i][0]) / D[i];
-      ctx.fillStyle = "rgb(" + col[i].join(",") + ")";
-      for (let k = 0; k < 5; k++) {
-        const u = (k + ((i * 7 + k * 5) % 9) / 9) / 5, age = (crest - S[i] - u * D[i]) / (T - H);
-        if (age <= 0 || age >= 1) continue;
-        const p = mix(P[i], P[i + 1], u), off = (((i * 37 + k * 17) % 11) - 5) * size;
-        ctx.globalAlpha = 0.6 * Math.sin(Math.PI * age);
-        ctx.fillRect(p[0] + nx * off, p[1] + ny * off, 1.2 * size, 1.2 * size);
+    } else {
+      if (!r.flash) r.flash = ts;
+      const k = (ts - r.flash) / FLASH;
+      if (k >= 1) r.on = false;
+      else {
+        ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+        ctx.globalAlpha = 0.22 * Math.sin(Math.PI * k); ctx.lineWidth = 0.7 * size;
+        ctx.strokeStyle = "rgb(" + col + ")"; ctx.stroke();
       }
     }
-    list.forEach((star, i) => {                          // the star receives the energy, then sends it on
-      const age = (crest - S[i]) / SPEED * 1000;
-      if (age < -60 || age > 600) return;
-      const e = age < 60 ? (age + 60) / 120 : 1 - (age - 60) / 540, hue = col[i].join(",");
-      dot(binaryGasSprite(hue), P[i], (15 + 8 * e) * size, e * e * 0.95);
-      dot(binaryGrainSprite(hue), P[i], 6 * size, e * e * 0.6);
-      const q = age / 450;
-      if (binaryReduceMotion || q < 0 || q >= 1) return;
-      ctx.globalAlpha = 0.4 * (1 - q) * (1 - q); ctx.strokeStyle = "rgb(" + hue + ")"; ctx.lineWidth = 0.8 * size;
-      ctx.beginPath(); ctx.arc(P[i][0], P[i][1], (5 + 17 * q * (2 - q)) * size, 0, Math.PI * 2); ctx.stroke();
-    });
     ctx.restore();
   }
 
@@ -334,43 +285,79 @@ window.ChrCon = (function () {
     root.append($el("div", "modal-backdrop"), card);
     return card;
   }
-  function preview(it) {
-    const c = curve(it.path), xs = c.pts.map(p => p[0]), ys = c.pts.map(p => p[1]);
-    const x = Math.min(...xs) - 30, y = Math.min(...ys) - 30, w = Math.max(...xs) - x + 30, h = Math.max(...ys) - y + 30;
-    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("viewBox", [x, y, w, h].join(" ")); svg.setAttribute("class", "con-preview");
-    for (const m of it.members) {
-      const p = at(c, m.t), dot = document.createElementNS(ns, "circle");
-      dot.setAttribute("cx", p[0]); dot.setAttribute("cy", p[1]); dot.setAttribute("r", Math.max(w, h * 4) / 110);
-      svg.appendChild(dot);
-    }
-    return svg;
-  }
+  const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+  const count_ = (n) => (WORDS[n] || n) + (n === 1 ? " star" : " stars");
+  const starName = (sid) => { const s = stars.find(x => x.id === sid); return s ? s.title || String(s.memory || "").slice(0, 28) : ""; };
+  const nameFor = (sid) => (Object.values(items).find(o => o.members.some(m => m.starId === sid)) || {}).name || "";
   function list() {
     if (root.dataset.view === "edit") return;
-    const card = shell("Constellations");
-    card.append(btn("new constellation", () => edit(null)));
-    for (const [id, it] of Object.entries(items)) {
-      const row = $el("div", "con-row");
-      row.append(preview(it), $el("p", "modal-memory", it.name), $el("p", "modal-date", it.members.length + " stars · " + it.description),
-        btn("edit", () => edit(id)), btn("delete", async () => {
-          if (!confirm("delete " + it.name + "? its stars return home.")) return;
-          try { await write((next) => delete next[id]); } catch (_) { alert("couldn't delete. try again."); }
-        }));
-      card.append(row);
-    }
+    const adding = root.dataset.add;
+    const card = shell(adding ? "Add to a constellation" : "The constellations");
+    const all = Object.entries(items).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
+    card.append($el("p", "con-note", !loaded ? "reading the sky…" : adding ? "choose where this star belongs" : all.length ? "an archive of the shapes you have named" : "nothing has been named yet"));
+    all.forEach(([id, it], k) => {
+      const entry = $el("article", "con-entry"); entry.style.animationDelay = Math.min(k, 8) * 60 + "ms";
+      const head = btn("", () => {
+        if (adding) return add(id, adding);
+        const open = entry.classList.toggle("open"); head.setAttribute("aria-expanded", open);
+      }, "con-head");
+      head.append($el("span", "con-name", it.name), $el("span", "con-meta", count_(it.members.length)));
+      if (it.description) head.append($el("span", "con-desc", it.description));
+      entry.append(head);
+      if (!adding) {
+        head.setAttribute("aria-expanded", "false");
+        const more = $el("div", "con-more"), inner = $el("div");
+        inner.append($el("p", "con-members", it.members.map(m => starName(m.starId)).filter(Boolean).join(",  ")),
+          btn("reshape", () => edit(id)), btn("release", async () => {
+            if (!confirm("delete " + it.name + "? its stars return home.")) return;
+            try { await write((next) => delete next[id]); } catch (_) { alert("couldn't delete. try again."); }
+          }));
+        more.append(inner); entry.append(more);
+      }
+      card.append(entry);
+    });
+    card.append(btn(adding ? "begin a new constellation" : "name a new constellation", () => edit(null), "con-link con-new"));
   }
+
+  // Appends a star as the last member and spaces everyone evenly along the path, lengthening it only if too short.
+  let adding_ = false;
+  async function add(id, sid) {
+    if (adding_) return;
+    adding_ = true;
+    try {
+      await write((next) => {
+        const it = next[id];
+        if (!it) throw fail("that constellation is gone.");
+        if (Object.values(next).some(o => o.members.some(m => m.starId === sid))) throw fail("this star already belongs to a constellation.");
+        if (it.members.length >= 30) throw fail("that constellation is full.");
+        const ids = [...it.members].sort((a, b) => a.t - b.t).map(m => m.starId).concat(sid);
+        const path = it.path.slice(), short = (ids.length - 1) * 72 - curve(path).total;
+        if (short > 0) {
+          const p = pairs(path), a = p[p.length - 2], b = p[p.length - 1], L = dist(a, b) || 1, ext = Math.max(90, short + 10);
+          path.push(Math.round(b[0] + (b[0] - a[0]) / L * ext), Math.round(b[1] + (b[1] - a[1]) / L * ext));
+          const pts = curve(path).pts, bin = _binCentre();
+          if (pts.some(q => dist(q, [bin.x, bin.y]) < BIN_HOLE + 20) || Object.entries(next).some(([k, o]) => k !== id && curve(o.path).pts.some(q => pts.some(r => dist(q, r) < 80))))
+            throw fail("there isn't room at the end of this path. reshape it first.");
+        }
+        next[id] = { ...it, path, members: ids.map((s, i) => ({ starId: s, t: i / (ids.length - 1) })), rev: it.rev + 1, updatedAt: Date.now() };
+      });
+      leave();
+    } catch (e) { alert(e.say || "couldn't add the star. try again."); }
+    adding_ = false;
+  }
+
   function edit(id) {
     const it = items[id] || {}, picked = (it.members || []).map(m => m.starId);
+    if (!id && root.dataset.add) picked.push(root.dataset.add);
     root.dataset.view = "edit";
-    const card = shell(id ? "edit constellation" : "new constellation"), form = $el("div", "field-group");
+    const card = shell(id ? "Reshape" : "A new constellation"), form = $el("div", "field-group");
     const name = $el("input"), desc = $el("textarea"), find = $el("input"), count = $el("p", "modal-date"), box = $el("div", "con-stars");
     name.maxLength = 60; desc.maxLength = 500; name.placeholder = "name"; desc.placeholder = "description (optional)"; find.placeholder = "search stars";
     name.value = it.name || ""; desc.value = it.description || "";
     const taken = new Set(Object.entries(items).filter(([k]) => k !== id).flatMap(([, o]) => o.members.map(m => m.starId)));
     const rows = stars.filter(s => s.hx !== undefined && !taken.has(s.id)).map((s) => {
-      const row = $el("div", "con-row"), label = s.title || String(s.memory || "").slice(0, 40), more = $el("div");
-      const pick = btn("", () => { const i = picked.indexOf(s.id); if (i >= 0) picked.splice(i, 1); else if (picked.length < 30) picked.push(s.id); paint(); });
+      const row = $el("div", "con-star"), label = s.title || String(s.memory || "").slice(0, 40), more = $el("div");
+      const pick = btn("", () => { const i = picked.indexOf(s.id); if (i >= 0) picked.splice(i, 1); else if (picked.length < 30) picked.push(s.id); paint(); }, "con-pick");
       const view = btn("view", () => {
         const open = more.hasChildNodes();
         rows.forEach(r => { ChrMedia.clearView(r.media); r.more.replaceChildren(); });
@@ -384,8 +371,8 @@ window.ChrCon = (function () {
       return row;
     });
     function paint() {
-      count.textContent = picked.length + " chosen (order follows your taps)";
-      rows.forEach(r => { const i = picked.indexOf(r.id); r.pick.textContent = (i < 0 ? "" : (i + 1) + ". ") + r.label; });
+      count.textContent = count_(picked.length) + " chosen, joined in the order you touch them";
+      rows.forEach(r => { const i = picked.indexOf(r.id); r.pick.textContent = r.label; r.pick.dataset.n = i < 0 ? "·" : i + 1; r.pick.setAttribute("aria-pressed", i >= 0); });
     }
     find.addEventListener("input", () => rows.forEach(r => r.hidden = !r.label.toLowerCase().includes(find.value.toLowerCase())));
     form.append(name, desc, find);
@@ -400,11 +387,11 @@ window.ChrCon = (function () {
     }), btn("back", () => { ChrMedia.clearView(box); delete root.dataset.view; list(); }));
     paint();
   }
-  function open() {
+  function open(sid) {
     if (root) return;
     if (controlCentre) controlCentre.pause();
     history.pushState({ con: 1 }, "");
-    root = $el("div", "modal con-modal"); document.body.appendChild(root); list();
+    root = $el("div", "modal con-modal"); if (typeof sid === "string") root.dataset.add = sid; document.body.appendChild(root); list();
   }
   function close() {
     if (!root) return;
@@ -412,5 +399,5 @@ window.ChrCon = (function () {
     root.remove(); root = null;
     if (controlCentre) controlCentre.resume();
   }
-  return { frame, blocks, open, tap, get editing() { return !!draft; } };
+  return { frame, blocks, open, tap, nameFor, addStar: (sid) => open(sid), get editing() { return !!draft; } };
 })();
