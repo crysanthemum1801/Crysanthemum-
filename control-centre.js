@@ -618,129 +618,45 @@
     return RAMP[RAMP.length - 1][1];
   }
 
-  function paintStarSurface(canvas, size, noise, perf) {
+  // The supernova: canvases span 2.6 x the star's diameter, so the photosphere radius is h / 2.6.
+  function paintGlow(ctx, h, stops) {
+    var g = ctx.createRadialGradient(h, h, 0, h, h, h);
+    stops.forEach(function (s) { g.addColorStop(s[0], "rgba(" + s[1] + ")"); });
+    ctx.fillStyle = g; ctx.fillRect(0, 0, h * 2, h * 2);
+  }
+  function paintStarSurface(canvas, size) {
     var S = clamp(Math.round(size), 160, 800);
     canvas.width = S; canvas.height = S;
-    var ctx = canvas.getContext("2d");
-    var h = S / 2, rand = rng(31337), k = S / 560, i;
-    ctx.globalCompositeOperation = "lighter";
-    // Soft body: warm champagne core falling quickly into muted amber, then dark
-    var g = ctx.createRadialGradient(h, h, 0, h, h, h * 0.8);
-    [[0, "196,165,116,0.36"], [0.1, "196,165,116,0.26"], [0.3, "163,122,74,0.14"],
-     [0.6, "163,122,74,0.06"], [1, "106,90,156,0"]
-    ].forEach(function (s) { g.addColorStop(s[0], "rgba(" + s[1] + ")"); });
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, S, S);
-    // Tight champagne core and a soft amber rim give the body volume
-    var rg2 = ctx.createRadialGradient(h, h, 0, h, h, h * 0.5);
-    [[0, "236,224,200,0.2"], [0.28, "214,184,134,0.12"], [0.62, "163,122,74,0.08"],
-     [0.78, "150,110,70,0.11"], [1, "106,90,156,0"]
-    ].forEach(function (s) { rg2.addColorStop(s[0], "rgba(" + s[1] + ")"); });
-    ctx.fillStyle = rg2;
-    ctx.fillRect(0, 0, S, S);
-    // Translucent amber / cerulean wisps forming the outer shell
-    var wn = Math.round(110 * (perf || 1));
-    for (i = 0; i < wn; i++) {
-      var wa = rand() * TAU, wr = (0.46 + 0.26 * rand()) * h;
-      var wx = h + Math.cos(wa) * wr, wy = h + Math.sin(wa) * wr * 0.86;
-      var ws = (0.14 + 0.2 * rand()) * h;
-      var wc = rand() < 0.62 ? C.amber : C.blue;
-      var wg = ctx.createRadialGradient(wx, wy, 0, wx, wy, ws);
-      wg.addColorStop(0, rgbaS(wc, 0.035 + 0.03 * rand()));
-      wg.addColorStop(1, rgbaS(wc, 0));
-      ctx.fillStyle = wg;
-      ctx.fillRect(wx - ws, wy - ws, ws * 2, ws * 2);
+    var ctx = canvas.getContext("2d"), h = S / 2, R = h / 2.6, rand = rng(31337), x, y;
+    paintGlow(ctx, h, [[0, "244,232,205,0.5"], [0.38, "232,210,165,0.45"], [0.46, "206,176,122,0.16"],
+      [0.62, "180,150,105,0.05"], [1, "180,150,105,0"]]);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(h, h, R, 0, TAU); ctx.clip();
+    // white-ivory heart easing into a darker gold limb, as a real star does
+    paintGlow(ctx, h, [[0, "255,252,244,1"], [0.14, "251,243,224,1"], [0.27, "232,210,166,1"],
+      [0.345, "196,165,116,1"], [0.385, "158,126,86,1"], [1, "158,126,86,1"]]);
+    // granulation on a jittered grid: very fine, very quiet, and even everywhere
+    var step = Math.max(2, R / 34);
+    for (y = h - R; y < h + R; y += step) for (x = h - R; x < h + R; x += step) {
+      ctx.fillStyle = rand() < 0.5 ? "rgba(255,248,232,0.09)" : "rgba(110,80,48,0.08)";
+      ctx.beginPath(); ctx.arc(x + rand() * step, y + rand() * step, step * 0.55, 0, TAU); ctx.fill();
     }
-    // Fine stellar particles: dense small cluster, thinning outward
-    var ca = Math.cos(rad(-18)), sa = Math.sin(rad(-18));
-    var n = Math.round(S * 38 * (perf || 1)), c = 0, guard = 0;
-    while (c < n && guard++ < n * 6) {
-      var a = rand() * TAU, rho = Math.pow(rand(), 1.5) * 0.8;
-      var ex = Math.cos(a) * rho, ey = Math.sin(a) * rho * 0.86;
-      var x = h + (ex * ca - ey * sa) * h, y = h + (ex * sa + ey * ca) * h;
-      var d = noise.fbm2(x / S * 5.0 + 3.0, y / S * 5.0 + 8.0, 3);
-      if (rand() > 0.25 + 0.9 * d) continue;
-      var col = rho < 0.16 ? C.cream : rho < 0.45 ? mixc(C.cream, C.gold, (rho - 0.16) / 0.29) : (rand() < 0.3 ? C.ice : C.gold);
-      var rr = (0.22 + Math.pow(rand(), 4) * 0.9) * k;
-      ctx.fillStyle = rgbaS(col, (0.14 + 0.46 * rand()) * (1 - rho * 0.6));
-      ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU); ctx.fill();
-      c++;
-    }
-    // Soft dark dust lanes lying in front of the core add depth
-    ctx.globalCompositeOperation = "destination-out";
-    for (i = 0; i < 12; i++) {
-      var la = rand() * TAU, lr = (0.14 + 0.22 * rand()) * h;
-      var ls = (0.1 + 0.1 * rand()) * h;
-      ctx.save();
-      ctx.translate(h + Math.cos(la) * lr, h + Math.sin(la) * lr);
-      ctx.rotate(la + (rand() - 0.5) * 0.6);
-      ctx.scale(1.8, 0.5);
-      var lg = ctx.createRadialGradient(0, 0, 0, 0, 0, ls);
-      lg.addColorStop(0, "rgba(0,0,0,0.2)");
-      lg.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = lg;
-      ctx.fillRect(-ls, -ls, ls * 2, ls * 2);
-      ctx.restore();
-    }
-    ctx.globalCompositeOperation = "lighter";
+    ctx.restore();
   }
 
   // Outer shell: translucent amber / violet veils and sparse dust, painted once on its own layer
-  function paintStarShell(canvas, size, noise, perf) {
+  function paintStarShell(canvas, size) {
     var S = clamp(Math.round(size), 160, 800);
     canvas.width = S; canvas.height = S;
-    var ctx = canvas.getContext("2d");
-    var h = S / 2, rand = rng(5521), k = S / 560, i, guard;
-    ctx.globalCompositeOperation = "lighter";
-    var g = ctx.createRadialGradient(h, h, 0, h, h, h * 0.92);
-    [[0, "163,122,74,0"], [0.34, "163,122,74,0"], [0.42, "196,165,116,0.07"], [0.54, "150,120,110,0.05"],
-     [0.66, "106,90,156,0.05"], [0.8, "106,90,156,0.025"], [1, "106,90,156,0"]
-    ].forEach(function (s) { g.addColorStop(s[0], "rgba(" + s[1] + ")"); });
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, S, S);
-    var wn = Math.round(150 * (perf || 1)), c = 0;
-    guard = 0;
-    while (c < wn && guard++ < wn * 8) {
-      var a = rand() * TAU, rho = (0.4 + 0.45 * rand()) * h;
-      var x = h + Math.cos(a) * rho, y = h + Math.sin(a) * rho * 0.92;
-      var d = noise.fbm2(x / S * 4 + 9, y / S * 4 + 2, 3);
-      if (rand() > 0.2 + 1.1 * d) continue;
-      var ws = (0.07 + 0.16 * rand()) * h;
-      var wc = rand() < 0.5 ? C.gold : (rand() < 0.8 ? C.blue : C.ice);
-      var wg = ctx.createRadialGradient(x, y, 0, x, y, ws);
-      wg.addColorStop(0, rgbaS(wc, 0.03 + 0.04 * rand()));
-      wg.addColorStop(1, rgbaS(wc, 0));
-      ctx.fillStyle = wg;
-      ctx.fillRect(x - ws, y - ws, ws * 2, ws * 2);
-      c++;
-    }
-    var pn = Math.round(S * 16 * (perf || 1));
-    for (i = 0; i < pn; i++) {
-      var pa = rand() * TAU, pr = (0.4 + Math.pow(rand(), 0.8) * 0.5) * h;
-      var px = h + Math.cos(pa) * pr, py = h + Math.sin(pa) * pr * 0.92;
-      if (rand() > 0.15 + 1.2 * noise.fbm2(px / S * 5 + 3, py / S * 5 + 8, 3)) continue;
-      ctx.fillStyle = rgbaS(rand() < 0.3 ? C.ice : C.gold, (0.12 + 0.35 * rand()) * (1 - pr / h * 0.5));
-      ctx.beginPath();
-      ctx.arc(px, py, (0.2 + Math.pow(rand(), 4) * 0.8) * k, 0, TAU);
-      ctx.fill();
-    }
+    var ctx = canvas.getContext("2d"), h = S / 2;
+    // two perfectly round, faint remnant shells left by the blast
+    paintGlow(ctx, h, [[0, "214,188,140,0"], [0.52, "214,188,140,0"], [0.585, "226,204,160,0.1"], [0.6, "214,188,140,0.02"],
+      [0.73, "214,188,140,0"], [0.8, "214,188,140,0.055"], [0.815, "214,188,140,0.008"], [1, "214,188,140,0"]]);
   }
 
   // Four slim spikes that start at the stellar limb and fade outward
   function raysMarkup() {
-    function spike(len, half, op, rot) {
-      return '<path transform="rotate(' + rot + ')" d="M' + (-half) + ' -46 Q' + (-half * 0.25) + ' ' + (-len * 0.4) +
-        ' 0 ' + (-len) + ' Q' + (half * 0.25) + ' ' + (-len * 0.4) + ' ' + half + ' -46Z" fill="url(#CCRAY)" opacity="' + op + '"/>';
-    }
-    var s = "";
-    [0, 90, 180, 270].forEach(function (rot) {
-      s += spike(210, 3.0, 0.4, rot);
-      s += spike(150, 5.0, 0.75, rot);
-    });
-    return '<defs><linearGradient id="CCRAY" x1="0" y1="0" x2="0" y2="1">' +
-      '<stop offset="0" stop-color="#fff2d6" stop-opacity="0"/>' +
-      '<stop offset="0.55" stop-color="#fff2d6" stop-opacity="0.18"/>' +
-      '<stop offset="1" stop-color="#fff7e6" stop-opacity="0.9"/></linearGradient></defs>' + s;
+    return "";                                   // no spikes or glints
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -812,7 +728,20 @@
     "@keyframes cc-fade { from { opacity: 0; } }",
     ".cc-root.cc-enter > * { animation-name: cc-fade; animation-duration: .7s; animation-iteration-count: 1; }",
     ".cc-root.cc-paused * { animation-play-state: paused; }",
-    ".cc-root.cc-reduced * { animation: none !important; }"
+    ".cc-root.cc-reduced * { animation: none !important; }",
+    ".cc-root .cc-star__rays, .cc-root .cc-star__shade, .cc-root .cc-star__corona--cool { background: none; animation: none; }",
+    ".cc-root .cc-star__halo { transform: scale(3.2); background: radial-gradient(circle closest-side, rgba(214,188,140,.16), rgba(196,165,116,.06) 45%, transparent); animation: nova-breathe 9s ease-in-out infinite; }",
+    ".cc-root .cc-star__corona { transform: none; background: radial-gradient(circle closest-side, transparent 92%, rgba(240,222,184,.5), transparent); opacity: 0; animation: nova-wave 11s cubic-bezier(.2,.6,.4,1) infinite; }",
+    ".cc-root .cc-star__body { animation: nova-pulse 9s ease-in-out infinite; }",
+    ".cc-root .cc-star__body > canvas { left: -80%; top: -80%; width: 260%; height: 260%; border-radius: 0; }",
+    ".cc-root .cc-star__shell { animation: nova-shell 14s ease-in-out infinite; }",
+    ".cc-root .cc-star__surface { animation: cc-spin 240s linear infinite; }",
+    "@keyframes nova-breathe { 50% { opacity: .72; } }",
+    "@keyframes nova-pulse { 50% { transform: scale(1.018); } }",
+    "@keyframes nova-shell { 50% { transform: scale(1.035); opacity: .7; } }",
+    "@keyframes nova-wave { 0% { transform: scale(1.05); opacity: 0; } 12% { opacity: .28; } 70%, 100% { transform: scale(2.7); opacity: 0; } }",
+    ".cc-root.cc-reduced .cc-star * { animation: none; }",
+    ".cc-root.cc-paused .cc-star * { animation-play-state: paused; }"
   ].join("\n");
   function ensureStyles() {
     if (document.getElementById("cc-style")) return;
