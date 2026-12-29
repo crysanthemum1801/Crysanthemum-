@@ -373,15 +373,7 @@ window.ChrCon = (function () {
     [...it.members].sort((a, b) => a.t - b.t).forEach(m => {
       const s = starOf(m.starId);
       if (!s) return;
-      const more = $el("div", "con-view");
-      const r = row(label(s), day(s.createdAt), () => {
-        if (api.viewStar) return api.viewStar(s);        // the app's own star viewer, when wired
-        const was = more.hasChildNodes(); clearViews(); card.body.querySelectorAll(".con-view").forEach(v => v.replaceChildren());
-        if (was) return;
-        const media = $el("div", "modal-media"); more.append($el("p", "modal-memory", s.memory), media);
-        ChrMedia.renderInto(media, s.media);
-      });
-      card.body.append(r, more);
+      card.body.append(row(label(s), day(s.createdAt), () => openMemoryModal(s, true)));   // the app's own star viewer
     });
   }
 
@@ -517,10 +509,11 @@ window.ChrCon = (function () {
   }
   function close() {
     if (!root) return;
+    if (document.querySelector("#memory-modal.over-archive.is-open")) closeMemoryModal();   // Android Back
     clearViews();
     root.remove(); root = null;
     if (controlCentre) controlCentre.resume();
   }
-  const api = { frame, blocks, open, tap, nameFor, viewStar: null, addStar: (sid) => open(sid), get editing() { return !!draft; } };
+  const api = { frame, blocks, open, tap, nameFor, addStar: (sid) => open(sid), get editing() { return !!draft; } };
   return api;
 })();
