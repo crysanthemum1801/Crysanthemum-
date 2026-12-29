@@ -638,8 +638,8 @@
   // Ivory heart, champagne, amber, rose, violet, indigo: the colours of your universe, by distance from the core.
   function sq(v) { return v * v; }
   // Black hole in units of its shadow radius: lensed halo, shadow, photon ring, then the tilted dust disk.
-  var HALO = [[0, 236, 250, 255], [0.16, 135, 205, 252], [0.42, 66, 104, 172], [1, 34, 34, 64]];
-  var DISK = [[1.2, 228, 242, 255], [1.7, 112, 160, 218], [2.4, 52, 68, 114], [3.4, 30, 32, 56], [5, 12, 12, 24]];
+  var HALO = [[0, 255, 240, 228], [0.16, 172, 148, 236], [0.42, 92, 76, 164], [1, 40, 28, 58]];
+  var DISK = [[1.2, 255, 238, 224], [1.7, 166, 132, 204], [2.4, 66, 56, 116], [3.4, 44, 26, 54], [5, 12, 11, 28]];
   function shade(R, t) {
     for (var i = 1; i < R.length - 1 && t > R[i][0]; i++) {}
     var a = R[i - 1], b = R[i], k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1);
@@ -667,8 +667,8 @@
         over(lerp(c[0], 168, warm), lerp(c[1], 98, warm), lerp(c[2], 100, warm), I * (1 - t) * lerp(0.75, 1.25, up));
       }
       over(1, 3, 10, (1.03 - r) / 0.05);
-      over(212, 240, 255, Math.exp(-sq((r - 1.06) / 0.055)) * lerp(0.45, 1, up));
-      over(225, 238, 255, Math.exp(-sq((r - 0.8) / 0.016)) * clamp(0.7 - py * 2, 0, 1) * 0.9);
+      over(252, 232, 228, Math.exp(-sq((r - 1.06) / 0.055)) * lerp(0.45, 1, up));
+      over(240, 228, 250, Math.exp(-sq((r - 0.8) / 0.016)) * clamp(0.7 - py * 2, 0, 1) * 0.9);
       var yd = (py + w * 0.12) / q, rd = Math.sqrt(px * px + yd * yd) + w * 0.8;
       if (rd > 1.15 && rd < 4.1 && (yd > 0 || r > 1)) {
         var a = Math.atan2(yd, px), n = streak(a, rd, 4), fine = streak(a, rd, 19);
@@ -759,10 +759,13 @@
     " float edge=R+(n1-.5)*4.2+(n2-.5)*1.4;",
     " float body=smoothstep(2.3,3.05,R)*(1.-smoothstep(6.2,13.2,edge));",
     " float t=clamp((R-2.5)/8.5,0.,1.);",
-    " vec3 c=mix(vec3(1.30,1.45,1.62), vec3(.40,.70,1.18), smoothstep(0.,.17,t));",
-    " c=mix(c, vec3(.13,.22,.47), smoothstep(.14,.46,t));",
-    " c=mix(c, vec3(.17,.12,.17), smoothstep(.46,.78,t));",
-    " c=mix(c, vec3(.075,.07,.12), smoothstep(.75,1.,t));",
+    " vec3 c=mix(vec3(1.50,1.38,1.30), vec3(.60,.50,1.04), smoothstep(0.,.17,t));",
+    " c=mix(c, vec3(.18,.15,.45), smoothstep(.14,.46,t));",
+    " c=mix(c, vec3(.18,.085,.17), smoothstep(.46,.78,t));",
+    " c=mix(c, vec3(.058,.060,.140), smoothstep(.75,1.,t));",
+    // occasional amber/gold, carried by the existing flow texture
+    " float ember=smoothstep(.52,.76,n2)*smoothstep(.04,.16,t)*(1.-smoothstep(.40,.70,t));",
+    " c=mix(c, vec3(1.00,.52,.22), ember*.72);",
     " float dop=clamp(pow(1.-cos(phi)*.40,2.6),.38,2.2);",     // the side turning toward us is brighter
     " float lum=(.16+1.55*tex*tex)*(.55+.9*n3)*dop*(1.-.45*t);",
     // cold dust lanes: they absorb rather than glow, which gives the disk its thickness
@@ -776,8 +779,15 @@
     " float ang=atan(sc.y,sc.x), up=clamp(.5+.5*sc.y/max(b,.001),0.,1.), pulse=1.+.045*sin(T*.7);",
     " float shadow=1.-smoothstep(2.598-px,2.598+px,b);",
     " vec3 col=texture2D(SKY,uv).rgb;",
+    // faint, static nebula and dust, fading out well before the hole
+    " { vec2 p=uv*vec2(RES.x/RES.y,1.); float c1=texture2D(NOISE,p*.35+vec2(.13,.57)).r;",
+    "  float c2=texture2D(NOISE,p*.8+(c1-.5)*.7).g, grain=texture2D(NOISE,p*2.7).b;",
+    "  float cloud=smoothstep(.40,.74,c1*.62+c2*.38), away=smoothstep(3.2,9.,b);",
+    "  vec3 neb=mix(vec3(.012,.016,.046), vec3(.036,.016,.048), smoothstep(.36,.64,texture2D(NOISE,p*.23+.71).b));",
+    "  neb+=vec3(.016,.008,.003)*smoothstep(.58,.82,c2);",
+    "  col+=neb*cloud*(.55+.9*grain)*away; }",
     // lensed glow hugging the shadow
-    " col+=(1.-shadow)*(vec3(.16,.38,.86)*exp(-max(b-2.6,0.)*2.3)*.42+vec3(.05,.09,.24)*exp(-max(b-2.6,0.)*.55)*.30)*mix(.6,1.1,up);",
+    " col+=(1.-shadow)*(vec3(.27,.25,.72)*exp(-max(b-2.6,0.)*2.3)*.42+vec3(.085,.062,.21)*exp(-max(b-2.6,0.)*.55)*.30)*mix(.6,1.1,up);",
     // ── inside the shadow: a sphere with depth, not a flat hole
     " if(shadow>0.){ float q=b/2.598, a=ang/6.2831853, lg=log(q+.06);",
     "  float n1=texture2D(NOISE,vec2(a*2.+lg*.55-T*.006, q*.55+T*.011)).r;",
@@ -786,21 +796,24 @@
     "  float wisp=smoothstep(.34,.80,n1*.62+n2*.38);",          // matter spiralling in, barely lit
     "  float swirl=smoothstep(.45,.78,n3);",
     "  float depth=smoothstep(-.05,1.,q);",
-    "  vec3 tint=mix(vec3(.105,.060,.085), vec3(.040,.095,.230), smoothstep(.15,.85,up));",
+    "  vec3 tint=mix(vec3(.115,.052,.078), vec3(.074,.068,.215), smoothstep(.15,.85,up));",
     "  vec3 core=vec3(.0028,.0050,.0130)+tint*wisp*(.16+.95*depth*depth);",
-    "  core+=vec3(.026,.038,.090)*swirl*(.35+.65*depth)*(1.-.5*wisp);",
+    "  core+=vec3(.040,.031,.092)*swirl*(.35+.65*depth)*(1.-.5*wisp);",
     "  vec2 lp=sc/2.598-vec2(-.34,.36);",                        // soft off-centre light gives it volume
-    "  core+=vec3(.016,.031,.072)*exp(-dot(lp,lp)*3.2)*(.55+.9*n2);",
-    "  core+=vec3(.010,.022,.058)*pow(q,3.)+vec3(.07,.17,.40)*pow(q,14.)*mix(.35,1.,up);",
+    "  core+=vec3(.032,.026,.074)*exp(-dot(lp,lp)*3.2)*(.55+.9*n2);",
+    "  core+=vec3(.022,.018,.056)*pow(q,3.)+vec3(.17,.12,.38)*pow(q,14.)*mix(.35,1.,up);",
     "  float lit=smoothstep(-.15,.85,sc.y/max(b,.001)+.22*sc.x/max(b,.001));",
-    "  core+=vec3(.55,.70,.98)*exp(-pow((q-.79)/max(.0055,px*.4),2.))*lit*.55*pulse;",   // inner lensed image
-    "  core+=vec3(.30,.48,.90)*exp(-pow((q-.79)/.05,2.))*lit*.08;",
-    "  core+=vec3(.24,.40,.80)*exp(-pow((q-.925)/.011,2.))*(.10+.20*n2);",
+    "  core+=vec3(.86,.76,.90)*exp(-pow((q-.79)/max(.0055,px*.4),2.))*lit*.55*pulse;",   // inner lensed image
+    "  core+=vec3(.50,.36,.78)*exp(-pow((q-.79)/.05,2.))*lit*.08;",
+    "  core+=vec3(.46,.31,.64)*exp(-pow((q-.925)/.011,2.))*(.10+.20*n2);",
+    // soft, broken crescent of refracted light deep inside: not a ring
+    "  float bend=q-.52-(n1-.5)*.16;",
+    "  core+=vec3(.040,.024,.070)*exp(-pow(bend/.12,2.))*smoothstep(-.1,1.,-(sc.y+.45*sc.x)/max(b,.001))*(.45+1.1*n2);",
     "  col=mix(col,core,shadow); }",
     // photon ring, slightly uneven like real lensed gas
     " float knots=.78+.44*texture2D(NOISE,vec2(ang/6.2831853*3.-T*.014,.21)).g;",
-    " col+=vec3(.78,.90,1.08)*exp(-pow((b-2.64)/max(.040,px),2.))*mix(.30,1.05,up)*knots*pulse;",
-    " col+=vec3(.20,.46,.95)*exp(-pow((b-2.72)/.17,2.))*mix(.18,.48,up)*pulse;",
+    " col+=mix(vec3(1.10,.86,.68), vec3(.97,.93,1.04), up)*exp(-pow((b-2.64)/max(.040,px),2.))*mix(.30,1.05,up)*knots*pulse;",
+    " col+=vec3(.40,.30,.82)*exp(-pow((b-2.72)/.17,2.))*mix(.18,.48,up)*pulse;",
     " vec4 back=gas(HIT1,uv), front=gas(HIT0,uv);",
     " col=col*(1.-back.a)+back.rgb*.85; col=col*(1.-front.a)+front.rgb;",
     " col=1.-exp(-col*1.22); col=pow(col,vec3(1.04));",
