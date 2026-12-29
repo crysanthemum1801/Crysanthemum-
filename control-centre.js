@@ -618,43 +618,78 @@
     return RAMP[RAMP.length - 1][1];
   }
 
-  // The supernova: canvases span 2.6 x the star's diameter, so the photosphere radius is h / 2.6.
-  function paintGlow(ctx, h, stops) {
-    var g = ctx.createRadialGradient(h, h, 0, h, h, h);
+  // The supernova, painted in impasto. Canvases span 2.6 x the star's diameter.
+  function paintGlow(ctx, h, r, stops) {
+    var g = ctx.createRadialGradient(h, h, 0, h, h, r);
     stops.forEach(function (s) { g.addColorStop(s[0], "rgba(" + s[1] + ")"); });
     ctx.fillStyle = g; ctx.fillRect(0, 0, h * 2, h * 2);
   }
-  function paintStarSurface(canvas, size) {
-    var S = clamp(Math.round(size), 160, 800);
-    canvas.width = S; canvas.height = S;
-    var ctx = canvas.getContext("2d"), h = S / 2, R = h / 2.6, rand = rng(31337), x, y;
-    paintGlow(ctx, h, [[0, "244,232,205,0.5"], [0.38, "232,210,165,0.45"], [0.46, "206,176,122,0.16"],
-      [0.62, "180,150,105,0.05"], [1, "180,150,105,0"]]);
+  // One loaded brush stroke: a cast shadow, then bristles of slightly different tones, lit along one edge.
+  function daub(ctx, rand, x, y, ang, len, w, rgb, alpha) {
+    var dx = Math.cos(ang), dy = Math.sin(ang), bend = (0.1 + 0.12 * rand()) * len, n = 6, i;
+    function line(off, from, to, width, c, a) {
+      var ox = -dy * off, oy = dx * off;
+      ctx.strokeStyle = "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(x + ox + dx * from, y + oy + dy * from);
+      ctx.quadraticCurveTo(x + ox - dy * bend + dx * (from + to) / 2, y + oy + dx * bend + dy * (from + to) / 2,
+        x + ox + dx * to, y + oy + dy * to);
+      ctx.stroke();
+    }
+    function tone(d) { return rgb.map(function (v) { return Math.round(clamp(v + d, 0, 255)); }); }
+    ctx.lineCap = "round";
+    line(w * 0.3, -len * 0.42, len * 0.42, w * 0.8, [6, 4, 20], alpha * 0.34);
+    for (i = 0; i < n; i++) {
+      var k = i / (n - 1) - 0.5;
+      line(k * w * 0.8, -len * (0.3 + 0.2 * rand()), len * (0.28 + 0.24 * rand()), w * 0.24,
+        tone((rand() - 0.5) * 34 - k * 30), alpha);
+    }
+    line(-w * 0.4, -len * 0.24, len * 0.3, Math.max(1, w * 0.1), tone(62), alpha * 0.6);
+  }
+  function burst(ctx, rand, h, count, r0, r1, len, w, cols, alpha) {
+    for (var i = 0; i < count; i++) {
+      // even spacing round the circle, with a little jitter, so it never turns lumpy
+      var a = (i + rand() * 2.4) / count * TAU, lobe = 0.9 + 0.13 * Math.sin(a * 3 + 1) + 0.09 * Math.sin(a * 7 + 4);
+      var r = h * (r0 + (r1 - r0) * rand()) * lobe;              // ragged, billowing edge
+      daub(ctx, rand, h + Math.cos(a) * r, h + Math.sin(a) * r, a + 0.42 + (rand() - 0.5) * 0.4,                   // strokes swirl outward
+        h * len * (0.8 + 0.8 * rand()), h * w * (0.6 + 0.8 * rand()), cols[Math.floor(rand() * cols.length)], alpha);
+    }
+  }
+  // Half of the tilted ring of thrown-off matter; side 0 is behind the star, side 1 in front.
+  function ringHalf(ctx, h, side) {
+    var rand = rng(808 + side), cols = [[72, 80, 160], [112, 104, 190], [128, 156, 220], [184, 176, 232], [214, 226, 252]];
     ctx.save();
-    ctx.beginPath(); ctx.arc(h, h, R, 0, TAU); ctx.clip();
-    // white-ivory heart easing into a darker gold limb, as a real star does
-    paintGlow(ctx, h, [[0, "255,252,244,1"], [0.14, "251,243,224,1"], [0.27, "232,210,166,1"],
-      [0.345, "196,165,116,1"], [0.385, "158,126,86,1"], [1, "158,126,86,1"]]);
-    // granulation on a jittered grid: very fine, very quiet, and even everywhere
-    var step = Math.max(2, R / 34);
-    for (y = h - R; y < h + R; y += step) for (x = h - R; x < h + R; x += step) {
-      ctx.fillStyle = rand() < 0.5 ? "rgba(255,248,232,0.09)" : "rgba(110,80,48,0.08)";
-      ctx.beginPath(); ctx.arc(x + rand() * step, y + rand() * step, step * 0.55, 0, TAU); ctx.fill();
+    ctx.translate(h, h); ctx.rotate(rad(-36));
+    for (var i = 0; i < 190; i++) {
+      var t = (side + rand()) * Math.PI, m = 0.8 + 0.18 * rand(), rx = h * 0.86 * m, ry = h * 0.21 * m;
+      var edge = Math.pow((m - 0.8) / 0.18, 2);                 // the outer lip catches the light
+      var c = cols[Math.min(4, Math.floor(rand() * 2 + edge * 3.2))];
+      daub(ctx, rand, Math.cos(t) * rx, Math.sin(t) * ry, Math.atan2(ry * Math.cos(t), -rx * Math.sin(t)),
+        h * (0.09 + 0.07 * rand()), h * (0.016 + 0.018 * rand()), c, side ? 0.5 : 0.92);
     }
     ctx.restore();
   }
-
-  // Outer shell: translucent amber / violet veils and sparse dust, painted once on its own layer
-  function paintStarShell(canvas, size) {
+  function paintStarShell(canvas, size) {                        // outer blast: deep indigo and violet
     var S = clamp(Math.round(size), 160, 800);
     canvas.width = S; canvas.height = S;
-    var ctx = canvas.getContext("2d"), h = S / 2;
-    // two perfectly round, faint remnant shells left by the blast
-    paintGlow(ctx, h, [[0, "214,188,140,0"], [0.52, "214,188,140,0"], [0.585, "226,204,160,0.1"], [0.6, "214,188,140,0.02"],
-      [0.73, "214,188,140,0"], [0.8, "214,188,140,0.055"], [0.815, "214,188,140,0.008"], [1, "214,188,140,0"]]);
+    var ctx = canvas.getContext("2d"), h = S / 2, rand = rng(5521);
+    paintGlow(ctx, h, h, [[0, "110,96,200,0.45"], [0.45, "80,62,150,0.24"], [0.8, "40,40,100,0.08"], [1, "40,40,100,0"]]);
+    burst(ctx, rand, h, 90, 0.44, 0.62, 0.2, 0.06, [[36, 34, 92], [58, 44, 118], [42, 62, 128]], 0.6);
+    burst(ctx, rand, h, 100, 0.34, 0.52, 0.2, 0.055, [[78, 58, 148], [106, 72, 164], [56, 92, 168]], 0.8);
   }
-
-  // Four slim spikes that start at the stellar limb and fade outward
+  function paintStarSurface(canvas, size) {                      // inner blast, core and ring
+    var S = clamp(Math.round(size), 160, 800);
+    canvas.width = S; canvas.height = S;
+    var ctx = canvas.getContext("2d"), h = S / 2, rand = rng(31337);
+    ringHalf(ctx, h, 1);                                        // far half, behind it
+    burst(ctx, rand, h, 84, 0.26, 0.4, 0.2, 0.06, [[92, 82, 182], [138, 98, 196], [72, 122, 204]], 0.92);
+    burst(ctx, rand, h, 70, 0.16, 0.29, 0.19, 0.056, [[124, 138, 226], [168, 130, 220], [106, 170, 232]], 0.95);
+    burst(ctx, rand, h, 48, 0.07, 0.18, 0.16, 0.05, [[170, 190, 246], [196, 172, 240], [160, 214, 246]], 0.95);
+    burst(ctx, rand, h, 26, 0.02, 0.08, 0.12, 0.045, [[220, 230, 255], [236, 224, 252]], 0.95);
+    paintGlow(ctx, h, h * 0.3, [[0, "255,253,255,1"], [0.25, "232,236,255,0.85"], [0.6, "170,180,250,0.25"], [1, "140,130,230,0"]]);
+    ringHalf(ctx, h, 0);                                        // near half, over the star
+  }
   function raysMarkup() {
     return "";                                   // no spikes or glints
   }
@@ -741,7 +776,13 @@
     "@keyframes nova-shell { 50% { transform: scale(1.035); opacity: .7; } }",
     "@keyframes nova-wave { 0% { transform: scale(1.05); opacity: 0; } 12% { opacity: .28; } 70%, 100% { transform: scale(2.7); opacity: 0; } }",
     ".cc-root.cc-reduced .cc-star * { animation: none; }",
-    ".cc-root.cc-paused .cc-star * { animation-play-state: paused; }"
+    ".cc-root.cc-paused .cc-star * { animation-play-state: paused; }",
+    ".cc-root .cc-star__halo { background: radial-gradient(circle closest-side, rgba(128,112,220,.22), rgba(80,100,190,.08) 50%, transparent); }",
+    ".cc-root .cc-star__corona { background: radial-gradient(circle closest-side, transparent 90%, rgba(170,170,245,.45), transparent); }",
+    ".cc-root .cc-star__shell { animation: cc-spin 200s linear infinite; }",
+    ".cc-root .cc-star__surface { animation: none; }",
+    ".cc-root .cc-star__shade { background: radial-gradient(circle closest-side, rgba(225,232,255,.55), rgba(150,140,240,.18) 55%, transparent); mix-blend-mode: screen; animation: nova-heart 6s ease-in-out infinite; }",
+    "@keyframes nova-heart { 0%, 100% { opacity: .35; transform: scale(.9); } 50% { opacity: .8; transform: scale(1.18); } }"
   ].join("\n");
   function ensureStyles() {
     if (document.getElementById("cc-style")) return;
