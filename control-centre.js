@@ -57,10 +57,10 @@
     deep:   hex("#05030c"),
     space:  hex("#0a0716"),
     warm:   hex("#120c22"),
-    amber:  hex("#a37a4a"),
-    gold:   hex("#c4a574"),
-    cream:  hex("#e6dcc8"),
-    light:  hex("#efe6d4"),
+    amber:  hex("#655699"),
+    gold:   hex("#8380b6"),
+    cream:  hex("#c7c9e6"),
+    light:  hex("#d2d3ec"),
     blue:   hex("#6a5a9c"),
     ice:    hex("#a9a3d0"),
     indigo: hex("#4a4a8c"),
@@ -231,16 +231,16 @@
 
   var ORBIT_STYLE = {
     upper: {
-      near: hex("#e6dcc8"), far: hex("#6a5a9c"),
-      edge: hex("#e2dccf"),
-      glow: hex("#a37a4a"), glowFar: hex("#6a5a9c"),
+      near: hex("#c7c9e6"), far: hex("#6a5a9c"),
+      edge: hex("#c6c8e6"),
+      glow: hex("#655699"), glowFar: hex("#6a5a9c"),
       bright: makeBrightness(11, [[rad(-115), 0.55, 0.38], [rad(35), 0.5, 0.25], [rad(150), 0.4, 0.15]]),
       wob: makeBrightness(5, [])
     },
     lower: {
-      near: hex("#c4a574"), far: hex("#80789c"),
-      edge: hex("#e6dcc8"),
-      glow: hex("#a37a4a"), glowFar: hex("#a9a3d0"),
+      near: hex("#8380b6"), far: hex("#80789c"),
+      edge: hex("#c7c9e6"),
+      glow: hex("#655699"), glowFar: hex("#a9a3d0"),
       bright: makeBrightness(23, [[rad(-70), 0.5, 0.4], [rad(95), 0.45, 0.22], [rad(200), 0.5, 0.2]]),
       wob: makeBrightness(9, [])
     }
@@ -333,7 +333,7 @@
 
   var TINTS = {
     cream: { glow: C.cream, core: C.light, spike: C.cream },
-    gold:  { glow: C.gold,  core: hex("#dcc79f"), spike: C.gold },
+    gold:  { glow: C.gold,  core: hex("#acacd3"), spike: C.gold },
     ice:   { glow: C.ice,   core: hex("#d8d3ec"), spike: C.ice }
   };
 
@@ -349,7 +349,7 @@
     // Star glows
     Object.keys(TINTS).forEach(function (k) {
       var t = TINTS[k];
-      s += '<radialGradient id="' + id + "-g-" + k + '"><stop offset="0" stop-color="#e6dcc8" stop-opacity="0.42"/>' +
+      s += '<radialGradient id="' + id + "-g-" + k + '"><stop offset="0" stop-color="#c7c9e6" stop-opacity="0.42"/>' +
         '<stop offset="0.16" stop-color="' + rgbS(t.glow) + '" stop-opacity="0.22"/>' +
         '<stop offset="0.42" stop-color="' + rgbS(t.glow) + '" stop-opacity="0.07"/>' +
         '<stop offset="0.72" stop-color="' + rgbS(C.blue) + '" stop-opacity="0.025"/>' +
@@ -600,12 +600,12 @@
   //  CENTRAL STAR SURFACE — granulation painted once on a small canvas
   // ═══════════════════════════════════════════════════════════
   var RAMP = [
-    [-0.05, hex("#8f6a3c")],
-    [0.16,  hex("#a37a4a")],
-    [0.42,  hex("#d9b57c")],
-    [0.70,  hex("#f0d9a8")],
-    [0.92,  hex("#e6dcc8")],
-    [1.10,  hex("#fbf5e8")]
+    [-0.05, hex("#564889")],
+    [0.16,  hex("#655699")],
+    [0.42,  hex("#9795c4")],
+    [0.70,  hex("#c4c6e5")],
+    [0.92,  hex("#c7c9e6")],
+    [1.10,  hex("#e2e2f4")]
   ];
   function ramp(w) {
     if (w <= RAMP[0][0]) return RAMP[0][1];
@@ -647,49 +647,113 @@
     }
     line(-w * 0.4, -len * 0.24, len * 0.3, Math.max(1, w * 0.1), tone(62), alpha * 0.6);
   }
+  // Paint is lit by the core: the nearer a stroke, the paler and warmer it reads.
+  function lit(c, d) {
+    var k = 0.82 * Math.pow(clamp(1 - d / 0.55, 0, 1), 1.6), w = [176, 164, 204];
+    return c.map(function (v, i) { return Math.round(v + (w[i] - v) * k); });
+  }
   function burst(ctx, rand, h, count, r0, r1, len, w, cols, alpha) {
     for (var i = 0; i < count; i++) {
-      // even spacing round the circle, with a little jitter, so it never turns lumpy
-      var a = (i + rand() * 2.4) / count * TAU, lobe = 0.9 + 0.13 * Math.sin(a * 3 + 1) + 0.09 * Math.sin(a * 7 + 4);
-      var r = h * (r0 + (r1 - r0) * rand()) * lobe;              // ragged, billowing edge
-      daub(ctx, rand, h + Math.cos(a) * r, h + Math.sin(a) * r, a + 0.42 + (rand() - 0.5) * 0.4,                   // strokes swirl outward
-        h * len * (0.8 + 0.8 * rand()), h * w * (0.6 + 0.8 * rand()), cols[Math.floor(rand() * cols.length)], alpha);
+      var a = (i + rand() * 2.4) / count * TAU, lobe = 0.9 + 0.14 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 7 + 4);
+      var r = (r0 + (r1 - r0) * rand()) * lobe;
+      daub(ctx, rand, h + Math.cos(a) * r * h, h + Math.sin(a) * r * h, a + 0.16 + (rand() - 0.5) * 0.24,
+        h * len * (0.5 + rand()), h * w * (0.5 + rand()), lit(cols[Math.floor(rand() * cols.length)], r), alpha);
     }
   }
-  // Half of the tilted ring of thrown-off matter; side 0 is behind the star, side 1 in front.
+  // Shafts of light scattering through the gas
+  function shafts(ctx, rand, h, count, rgb, alpha) {
+    for (var i = 0; i < count; i++) {
+      var a = rand() * TAU, far = h * (0.55 + 0.45 * rand()), half = 0.008 + 0.04 * rand() * rand();
+      var g = ctx.createRadialGradient(h, h, h * 0.05, h, h, far);
+      g.addColorStop(0, "rgba(" + rgb + "," + alpha + ")"); g.addColorStop(1, "rgba(" + rgb + ",0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(h, h);
+      ctx.arc(h, h, far, a - half, a + half); ctx.fill();
+    }
+  }
+  // Half of the tilted ring of thrown-off matter; side 1 is behind the star, side 0 in front.
   function ringHalf(ctx, h, side) {
-    var rand = rng(808 + side), cols = [[72, 80, 160], [112, 104, 190], [128, 156, 220], [184, 176, 232], [214, 226, 252]];
+    var rand = rng(808 + side), cols = [[42, 40, 92], [66, 56, 116], [62, 92, 138], [124, 108, 156], [170, 176, 208]];
     ctx.save();
-    ctx.translate(h, h); ctx.rotate(rad(-36));
-    for (var i = 0; i < 190; i++) {
-      var t = (side + rand()) * Math.PI, m = 0.8 + 0.18 * rand(), rx = h * 0.86 * m, ry = h * 0.21 * m;
-      var edge = Math.pow((m - 0.8) / 0.18, 2);                 // the outer lip catches the light
-      var c = cols[Math.min(4, Math.floor(rand() * 2 + edge * 3.2))];
+    ctx.translate(h, h); ctx.rotate(rad(-32));
+    for (var i = 0; i < 300; i++) {
+      var t = (side + rand()) * Math.PI, m = 0.74 + 0.25 * rand(), rx = h * 0.82 * m, ry = h * 0.17 * m;
+      var c = cols[Math.min(4, Math.floor(rand() * 2 + Math.pow((m - 0.74) / 0.25, 3) * 3.4))];
       daub(ctx, rand, Math.cos(t) * rx, Math.sin(t) * ry, Math.atan2(ry * Math.cos(t), -rx * Math.sin(t)),
-        h * (0.09 + 0.07 * rand()), h * (0.016 + 0.018 * rand()), c, side ? 0.5 : 0.92);
+        h * (0.07 + 0.09 * rand()), h * (0.006 + 0.012 * rand()), c, side ? 0.3 : 0.55);
     }
     ctx.restore();
   }
-  function paintStarShell(canvas, size) {                        // outer blast: deep indigo and violet
-    var S = clamp(Math.round(size), 160, 800);
+  function paintStarShell(canvas, size) {                        // volumetric gas and light, far behind
+    var S = clamp(Math.round(size), 160, 1100);
     canvas.width = S; canvas.height = S;
-    var ctx = canvas.getContext("2d"), h = S / 2, rand = rng(5521);
-    paintGlow(ctx, h, h, [[0, "110,96,200,0.45"], [0.45, "80,62,150,0.24"], [0.8, "40,40,100,0.08"], [1, "40,40,100,0"]]);
-    burst(ctx, rand, h, 90, 0.44, 0.62, 0.2, 0.06, [[36, 34, 92], [58, 44, 118], [42, 62, 128]], 0.6);
-    burst(ctx, rand, h, 100, 0.34, 0.52, 0.2, 0.055, [[78, 58, 148], [106, 72, 164], [56, 92, 168]], 0.8);
+    var ctx = canvas.getContext("2d"), h = S / 2, rand = rng(5521), i;
+    var gas = ["52,38,104", "34,58,104", "88,48,102", "30,30,82"];
+    paintGlow(ctx, h, h, [[0, "110,96,170,0.5"], [0.3, "62,48,118,0.3"], [0.65, "32,34,82,0.14"], [1, "20,20,60,0"]]);
+    for (i = 0; i < 170; i++) {
+      var a = rand() * TAU, d = h * (0.12 + 0.56 * rand()), r = h * (0.07 + 0.17 * rand());
+      var x = h + Math.cos(a) * d, y = h + Math.sin(a) * d, c = gas[i % 4];
+      var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, "rgba(" + c + ",0.17)"); g.addColorStop(1, "rgba(" + c + ",0)");
+      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    ctx.globalCompositeOperation = "lighter";
+    shafts(ctx, rand, h, 70, "128,122,190", 0.13);
+    ctx.globalCompositeOperation = "source-over";
+    burst(ctx, rand, h, 130, 0.36, 0.66, 0.22, 0.022, [[34, 30, 82], [54, 38, 100], [32, 56, 100], [80, 44, 94]], 0.45);
   }
-  function paintStarSurface(canvas, size) {                      // inner blast, core and ring
-    var S = clamp(Math.round(size), 160, 800);
+  function paintStarSurface(canvas, size) {                      // the blast itself, core and ring
+    var S = clamp(Math.round(size), 160, 1100);
     canvas.width = S; canvas.height = S;
     var ctx = canvas.getContext("2d"), h = S / 2, rand = rng(31337);
     ringHalf(ctx, h, 1);                                        // far half, behind it
-    burst(ctx, rand, h, 84, 0.26, 0.4, 0.2, 0.06, [[92, 82, 182], [138, 98, 196], [72, 122, 204]], 0.92);
-    burst(ctx, rand, h, 70, 0.16, 0.29, 0.19, 0.056, [[124, 138, 226], [168, 130, 220], [106, 170, 232]], 0.95);
-    burst(ctx, rand, h, 48, 0.07, 0.18, 0.16, 0.05, [[170, 190, 246], [196, 172, 240], [160, 214, 246]], 0.95);
-    burst(ctx, rand, h, 26, 0.02, 0.08, 0.12, 0.045, [[220, 230, 255], [236, 224, 252]], 0.95);
-    paintGlow(ctx, h, h * 0.3, [[0, "255,253,255,1"], [0.25, "232,236,255,0.85"], [0.6, "170,180,250,0.25"], [1, "140,130,230,0"]]);
+    burst(ctx, rand, h, 120, 0.25, 0.46, 0.24, 0.04, [[52, 42, 108], [78, 52, 122], [38, 74, 122], [104, 58, 112]], 0.66);
+    burst(ctx, rand, h, 100, 0.14, 0.33, 0.21, 0.04, [[84, 68, 142], [112, 76, 138], [58, 102, 148], [130, 84, 128]], 0.72);
+    burst(ctx, rand, h, 76, 0.07, 0.2, 0.17, 0.038, [[88, 80, 146], [116, 80, 136], [62, 106, 148]], 0.72);
+    burst(ctx, rand, h, 46, 0.02, 0.1, 0.11, 0.034, [[134, 130, 184], [152, 126, 172]], 0.72);
+    ctx.globalCompositeOperation = "lighter";
+    shafts(ctx, rand, h, 34, "160,150,214", 0.14);
+    paintGlow(ctx, h, h * 0.4, [[0, "206,196,232,0.8"], [0.1, "146,134,204,0.4"], [0.4, "112,100,184,0.3"], [1, "70,60,140,0"]]);
+    ctx.globalCompositeOperation = "source-over";
     ringHalf(ctx, h, 0);                                        // near half, over the star
   }
+
+  // ---- the same paint for the orbits and their icons ----
+  var brushes = null;
+  function makeBrushes() {
+    return [[70, 54, 128], [50, 88, 136], [118, 70, 124], [128, 122, 182]].map(function (c, i) {
+      var cv = document.createElement("canvas"); cv.width = 96; cv.height = 32;
+      daub(cv.getContext("2d"), rng(90 + i), 48, 16, 0, 70, 15, c, 0.85);
+      return cv;
+    });
+  }
+  function paintOrbits(state, farCtx, nearCtx) {
+    brushes = brushes || makeBrushes();
+    var L = state.L;
+    [farCtx, nearCtx].forEach(function (c) { c.globalCompositeOperation = "source-over"; });
+    ["upper", "lower"].forEach(function (name, o) {
+      var orbit = state.orbits[name], rand = rng(4000 + o), N = 150, i;
+      for (i = 0; i < N; i++) {
+        var th = (i + rand()) / N * TAU + state.off[name], rs = 1 + (rand() - 0.5) * 0.035;
+        var p = orbit.point(th, rs, 0), q = orbit.point(th + 0.02, rs, 0), ctx = p.z > 0 ? farCtx : nearCtx;
+        var w = L.u * p.s * (26 + 34 * rand());
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(q.y - p.y, q.x - p.x));
+        ctx.globalAlpha = (0.16 + 0.34 * rand()) * (p.z > 0 ? 0.55 : 1);
+        ctx.drawImage(brushes[Math.floor(rand() * 4)], -w / 2, -w / 6, w, w / 3);
+        ctx.restore();
+      }
+    });
+    [farCtx, nearCtx].forEach(function (c) { c.globalCompositeOperation = "lighter"; c.globalAlpha = 1; });
+  }
+  var haloArt = "";
+  function paintedHalo() {                                       // a tiny impasto bloom behind each icon
+    if (haloArt) return haloArt;
+    var cv = document.createElement("canvas"); cv.width = cv.height = 160;
+    var ctx = cv.getContext("2d"), rand = rng(77);
+    paintGlow(ctx, 80, 80, [[0, "130,116,196,0.55"], [0.5, "64,50,120,0.22"], [1, "40,36,90,0"]]);
+    burst(ctx, rand, 80, 46, 0.18, 0.55, 0.34, 0.07, [[62, 46, 112], [44, 76, 124], [104, 62, 114]], 0.55);
+    return (haloArt = cv.toDataURL());
+  }
+
   function raysMarkup() {
     return "";                                   // no spikes or glints
   }
@@ -741,23 +805,23 @@
     ".cc-star { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }",
     ".cc-star > *, .cc-star__body > * { position: absolute; display: block; border-radius: 50%; }",
     ".cc-star__halo, .cc-star__corona, .cc-star__body, .cc-star__rays { left: calc(var(--cc-d) / -2); top: calc(var(--cc-d) / -2); width: var(--cc-d); height: var(--cc-d); }",
-    ".cc-star__halo { transform: scale(2.6); background: radial-gradient(circle, rgba(196,165,116,.22), rgba(106,90,156,.08) 40%, transparent 70%); }",
-    ".cc-star__corona { transform: scale(1.6); background: radial-gradient(circle, transparent 28%, rgba(255,233,190,.14) 38%, transparent 70%); animation: cc-breathe 9s ease-in-out infinite; }",
+    ".cc-star__halo { transform: scale(2.6); background: radial-gradient(circle, rgba(131,128,182,.22), rgba(106,90,156,.08) 40%, transparent 70%); }",
+    ".cc-star__corona { transform: scale(1.6); background: radial-gradient(circle, transparent 28%, rgba(214,215,238,.14) 38%, transparent 70%); animation: cc-breathe 9s ease-in-out infinite; }",
     ".cc-star__corona--cool { transform: scale(2); background: radial-gradient(circle, transparent 25%, rgba(140,150,230,.1) 45%, transparent 70%); animation-duration: 14s; }",
     ".cc-star__body > * { left: 0; top: 0; width: 100%; height: 100%; }",
     ".cc-star__shell { animation: cc-spin 160s linear infinite; }",
     ".cc-star__surface { animation: cc-spin 220s linear infinite reverse; }",
-    ".cc-star__shade { background: radial-gradient(circle closest-side, rgba(255,247,230,.3), transparent 45%); }",
+    ".cc-star__shade { background: radial-gradient(circle closest-side, rgba(228,228,246,.3), transparent 45%); }",
     ".cc-star__rays { overflow: visible; transform: scale(1.7); opacity: .7; }",
     ".cc-pstar { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }",
     ".cc-pstar svg { display: block; width: 100%; height: 100%; overflow: visible; }",
-    ".cc-pstar__halo { position: absolute; inset: -40%; border-radius: 50%; background: radial-gradient(circle, rgba(255,233,190,.2), transparent 65%); animation: cc-breathe 6s ease-in-out infinite; }",
+    ".cc-pstar__halo { position: absolute; inset: -40%; border-radius: 50%; background: radial-gradient(circle, rgba(214,215,238,.2), transparent 65%); animation: cc-breathe 6s ease-in-out infinite; }",
     ".cc-ui { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }",
-    ".cc-label { position: absolute; left: 0; top: 0; white-space: nowrap; color: #e8dcc4; font-size: 13px; letter-spacing: .22em; text-transform: uppercase; }",
+    ".cc-label { position: absolute; left: 0; top: 0; white-space: nowrap; color: #c7c9e7; font-size: 13px; letter-spacing: .22em; text-transform: uppercase; }",
     ".cc-exit, .cc-feature { position: absolute; left: 0; top: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }",
     ".cc-exit { width: var(--cc-d); height: var(--cc-d); margin: calc(var(--cc-d) / -2) 0 0 calc(var(--cc-d) / -2); }",
     ".cc-feature { width: 64px; height: 64px; margin: -32px 0 0 -32px; }",
-    ".cc-exit:focus-visible, .cc-feature:focus-visible { outline: 1px solid rgba(232,220,196,.6); }",
+    ".cc-exit:focus-visible, .cc-feature:focus-visible { outline: 1px solid rgba(199,201,231,.6); }",
     "@keyframes cc-breathe { 50% { opacity: .6; } }",
     "@keyframes cc-spin { to { transform: rotate(360deg); } }",
     "@keyframes cc-fade { from { opacity: 0; } }",
@@ -765,8 +829,8 @@
     ".cc-root.cc-paused * { animation-play-state: paused; }",
     ".cc-root.cc-reduced * { animation: none !important; }",
     ".cc-root .cc-star__rays, .cc-root .cc-star__shade, .cc-root .cc-star__corona--cool { background: none; animation: none; }",
-    ".cc-root .cc-star__halo { transform: scale(3.2); background: radial-gradient(circle closest-side, rgba(214,188,140,.16), rgba(196,165,116,.06) 45%, transparent); animation: nova-breathe 9s ease-in-out infinite; }",
-    ".cc-root .cc-star__corona { transform: none; background: radial-gradient(circle closest-side, transparent 92%, rgba(240,222,184,.5), transparent); opacity: 0; animation: nova-wave 11s cubic-bezier(.2,.6,.4,1) infinite; }",
+    ".cc-root .cc-star__halo { transform: scale(3.2); background: radial-gradient(circle closest-side, rgba(157,157,201,.16), rgba(131,128,182,.06) 45%, transparent); animation: nova-breathe 9s ease-in-out infinite; }",
+    ".cc-root .cc-star__corona { transform: none; background: radial-gradient(circle closest-side, transparent 92%, rgba(201,203,232,.5), transparent); opacity: 0; animation: nova-wave 11s cubic-bezier(.2,.6,.4,1) infinite; }",
     ".cc-root .cc-star__body { animation: nova-pulse 9s ease-in-out infinite; }",
     ".cc-root .cc-star__body > canvas { left: -80%; top: -80%; width: 260%; height: 260%; border-radius: 0; }",
     ".cc-root .cc-star__shell { animation: nova-shell 14s ease-in-out infinite; }",
@@ -781,8 +845,18 @@
     ".cc-root .cc-star__corona { background: radial-gradient(circle closest-side, transparent 90%, rgba(170,170,245,.45), transparent); }",
     ".cc-root .cc-star__shell { animation: cc-spin 200s linear infinite; }",
     ".cc-root .cc-star__surface { animation: none; }",
-    ".cc-root .cc-star__shade { background: radial-gradient(circle closest-side, rgba(225,232,255,.55), rgba(150,140,240,.18) 55%, transparent); mix-blend-mode: screen; animation: nova-heart 6s ease-in-out infinite; }",
-    "@keyframes nova-heart { 0%, 100% { opacity: .35; transform: scale(.9); } 50% { opacity: .8; transform: scale(1.18); } }"
+    ".cc-root .cc-star__shade { background: radial-gradient(circle closest-side, rgba(190,184,236,.4), rgba(150,140,240,.18) 55%, transparent); mix-blend-mode: screen; animation: nova-heart 6s ease-in-out infinite; }",
+    "@keyframes nova-heart { 0%, 100% { opacity: .35; transform: scale(.9); } 50% { opacity: .8; transform: scale(1.18); } }",
+    ".cc-root .cc-star__body > canvas { left: -200%; top: -200%; width: 500%; height: 500%; }",
+    ".cc-root .cc-star__halo { transform: scale(5); }",
+    ".cc-root .cc-star__rays { left: -200%; top: -200%; width: 500%; height: 500%; transform: none; opacity: .5; background: repeating-conic-gradient(from 7deg, transparent 0 9deg, rgba(150,142,214,.2) 12deg, transparent 15deg 23deg); -webkit-mask: radial-gradient(circle closest-side, transparent 4%, #000 18%, transparent 92%); mask: radial-gradient(circle closest-side, transparent 4%, #000 18%, transparent 92%); animation: nova-turn 140s linear infinite; }",
+    ".cc-root .cc-pstar__halo { inset: -65%; background: var(--cc-halo) center / contain no-repeat; animation: cc-spin 90s linear infinite; }",
+    "@keyframes nova-turn { to { transform: rotate(-360deg); } }",
+    ".cc-root .cc-pstar svg { position: relative; }",
+    ".cc-root .cc-pstar__halo { inset: -8%; opacity: .6; }",
+    ".cc-root .cc-star__shade { opacity: .5; }",
+    "@keyframes nova-heart { 0%, 100% { opacity: .2; transform: scale(.9); } 50% { opacity: .45; transform: scale(1.15); } }",
+    ".cc-root .cc-label { color: #dcdcf4; text-shadow: 0 0 6px #08061a, 0 0 12px #08061a, 0 1px 2px #08061a; }"
   ].join("\n");
   function ensureStyles() {
     if (document.getElementById("cc-style")) return;
@@ -794,6 +868,7 @@
 
   function mount(container, options) {
     ensureStyles();
+    container.style.setProperty("--cc-halo", "url(" + paintedHalo() + ")");
     options = options || {};
     var uid = "cc" + (++instanceCount);
     var noise = makeNoise(7741);
@@ -1020,7 +1095,7 @@
       // Central star
             starEl.style.transform = "translate(" + L.cx.toFixed(1) + "px," + L.cy.toFixed(1) + "px)";
       exitBtn.style.transform = starEl.style.transform;
-      var surfPx = Math.round(L.r * 2 * 2.6 * dpr);
+      var surfPx = Math.round(Math.min(1100, L.r * 2 * 5 * dpr));
       if (Math.abs(surfPx - state.surfaceSize) > 24 || !state.surfaceSize) {
         paintStarSurface(surface, surfPx, noise, state.perf);
         paintStarShell(shell, surfPx, noise, state.perf);
@@ -1059,6 +1134,7 @@
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
         c.globalCompositeOperation = "lighter";
       });
+      paintOrbits(state, farCtx, nearCtx);
       ["upper", "lower"].forEach(function (name) {
         var orbit = state.orbits[name], list = state.dust[name];
         for (var k = 0; k < list.length; k++) {
