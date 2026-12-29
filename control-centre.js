@@ -778,7 +778,52 @@
   // ═══════════════════════════════════════════════════════════
   var instanceCount = 0;
 
+  // Essential layout travels with the script, so a missing or stale stylesheet cannot leave only the background.
+  // Inserted first in <head>, so your own stylesheets still override it.
+  var CSS = [
+    ":where(#control-centre) { position: fixed; inset: 0; z-index: 100; }",
+    ":where(#control-centre.cc-idle) { visibility: hidden; pointer-events: none; }",
+    ":where(#control-centre:not(.cc-in)) { opacity: 0; pointer-events: none; }",
+    ".cc-root { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; background: #05060f; touch-action: none; user-select: none; -webkit-user-select: none; }",
+    ".cc-root.cc-dragging { cursor: grabbing !important; }",
+    ".cc-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; }",
+    ".cc-star { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }",
+    ".cc-star > *, .cc-star__body > * { position: absolute; display: block; border-radius: 50%; }",
+    ".cc-star__halo, .cc-star__corona, .cc-star__body, .cc-star__rays { left: calc(var(--cc-d) / -2); top: calc(var(--cc-d) / -2); width: var(--cc-d); height: var(--cc-d); }",
+    ".cc-star__halo { transform: scale(2.6); background: radial-gradient(circle, rgba(196,165,116,.22), rgba(106,90,156,.08) 40%, transparent 70%); }",
+    ".cc-star__corona { transform: scale(1.6); background: radial-gradient(circle, transparent 28%, rgba(255,233,190,.14) 38%, transparent 70%); animation: cc-breathe 9s ease-in-out infinite; }",
+    ".cc-star__corona--cool { transform: scale(2); background: radial-gradient(circle, transparent 25%, rgba(140,150,230,.1) 45%, transparent 70%); animation-duration: 14s; }",
+    ".cc-star__body > * { left: 0; top: 0; width: 100%; height: 100%; }",
+    ".cc-star__shell { animation: cc-spin 160s linear infinite; }",
+    ".cc-star__surface { animation: cc-spin 220s linear infinite reverse; }",
+    ".cc-star__shade { background: radial-gradient(circle closest-side, rgba(255,247,230,.3), transparent 45%); }",
+    ".cc-star__rays { overflow: visible; transform: scale(1.7); opacity: .7; }",
+    ".cc-pstar { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }",
+    ".cc-pstar svg { display: block; width: 100%; height: 100%; overflow: visible; }",
+    ".cc-pstar__halo { position: absolute; inset: -40%; border-radius: 50%; background: radial-gradient(circle, rgba(255,233,190,.2), transparent 65%); animation: cc-breathe 6s ease-in-out infinite; }",
+    ".cc-ui { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }",
+    ".cc-label { position: absolute; left: 0; top: 0; white-space: nowrap; color: #e8dcc4; font-size: 13px; letter-spacing: .22em; text-transform: uppercase; }",
+    ".cc-exit, .cc-feature { position: absolute; left: 0; top: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }",
+    ".cc-exit { width: var(--cc-d); height: var(--cc-d); margin: calc(var(--cc-d) / -2) 0 0 calc(var(--cc-d) / -2); }",
+    ".cc-feature { width: 64px; height: 64px; margin: -32px 0 0 -32px; }",
+    ".cc-exit:focus-visible, .cc-feature:focus-visible { outline: 1px solid rgba(232,220,196,.6); }",
+    "@keyframes cc-breathe { 50% { opacity: .6; } }",
+    "@keyframes cc-spin { to { transform: rotate(360deg); } }",
+    "@keyframes cc-fade { from { opacity: 0; } }",
+    ".cc-root.cc-enter > * { animation-name: cc-fade; animation-duration: .7s; animation-iteration-count: 1; }",
+    ".cc-root.cc-paused * { animation-play-state: paused; }",
+    ".cc-root.cc-reduced * { animation: none !important; }"
+  ].join("\n");
+  function ensureStyles() {
+    if (document.getElementById("cc-style")) return;
+    var st = document.createElement("style");
+    st.id = "cc-style";
+    st.textContent = CSS;
+    document.head.insertBefore(st, document.head.firstChild);
+  }
+
   function mount(container, options) {
+    ensureStyles();
     options = options || {};
     var uid = "cc" + (++instanceCount);
     var noise = makeNoise(7741);
