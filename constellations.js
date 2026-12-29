@@ -114,8 +114,8 @@ window.ChrCon = (function () {
 
   // A small mote carries a silent message star to star. Each star answers softly; at the end the unseen thread glimmers once.
   // All sizes are in screen pixels, so it stays visible at every zoom.
-  const runs = new Map(), SPEED = 420, ANSWER = 900, FLASH = 320, REST = 900;
-  const BEAD = 6, TAIL = BEAD * 2;                      // mote diameter, and a tail twice that long
+  const runs = new Map(), SPEED = 420, ANSWER = 900, FLASH = 2600, REST = 700;
+  const TAIL = 38, WIDE = 2.6, BLUE = "110,175,255";    // streak length and width at its head
   function pulse(id, c, members, ts) {
     if (binaryReduceMotion || members.length < 2 || c.pts.length < 2) return;
     const list = [...members].sort((a, b) => a.ct - b.ct), n = list.length;
@@ -123,7 +123,7 @@ window.ChrCon = (function () {
     const D = [];
     for (let i = 0; i < n - 1; i++) D.push(Math.max(1, dist(P[i], P[i + 1])));
     let r = runs.get(id);
-    if (!r || (r.flash && ts >= r.flash + ANSWER + REST) || ts - r.last > 2000) runs.set(id, r = { leg: 0, u: 0, last: ts, flash: 0, hit: [ts] });
+    if (!r || (r.flash && ts >= r.flash + FLASH + REST) || ts - r.last > 2000) runs.set(id, r = { leg: 0, u: 0, last: ts, flash: 0, hit: [ts] });
     let step = SPEED * Math.min(100, ts - r.last) / 1000; r.last = ts;
     while (step > 0 && r.leg < n - 1) {                             // leg + fraction: panning never makes it jump
       const left = (1 - r.u) * D[r.leg];
@@ -147,25 +147,30 @@ window.ChrCon = (function () {
     if (r.leg < n - 1) {
       const i = r.leg, p = mix(P[i], P[i + 1], r.u);
       const len = Math.min(TAIL * px, r.u * D[i]);
-      if (len > 0.5) {                                             // a short, see-through wisp of energy
+      if (len > 0.5) {                        // a shooting-star sliver: fine bright tip, tapering away to nothing
         const q = mix(P[i], P[i + 1], r.u - len / D[i]);
-        const g = ctx.createLinearGradient(q[0], q[1], p[0], p[1]);
-        g.addColorStop(0, "rgba(" + col[i] + ",0)"); g.addColorStop(1, "rgba(" + col[i] + ",0.45)");
-        ctx.globalAlpha = 1; ctx.strokeStyle = g; ctx.lineWidth = BEAD * 0.55 * px; ctx.lineCap = "round";
-        ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
+        const nx = -(P[i + 1][1] - P[i][1]) / D[i], ny = (P[i + 1][0] - P[i][0]) / D[i];
+        const sliver = (w, mid, tip) => {
+          const g = ctx.createLinearGradient(q[0], q[1], p[0], p[1]), h = w * px / 2;
+          g.addColorStop(0, "rgba(" + BLUE + ",0)"); g.addColorStop(0.65, "rgba(" + BLUE + "," + mid + ")"); g.addColorStop(1, tip);
+          ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(q[0], q[1]);
+          ctx.lineTo(p[0] + nx * h, p[1] + ny * h);
+          ctx.arc(p[0], p[1], h, Math.atan2(ny, nx), Math.atan2(ny, nx) - Math.PI, true);
+          ctx.closePath(); ctx.fill();
+        };
+        ctx.globalAlpha = 1;
+        sliver(WIDE * 3, 0.07, "rgba(" + BLUE + ",0.22)");     // thin blue halo
+        sliver(WIDE, 0.55, "rgba(235,246,255,0.98)");          // white-hot core
       }
-      glow(binaryGasSprite(col[i]), p, BEAD * 2 * px, 0.65);
-      glow(binaryGrainSprite(col[i]), p, BEAD * px, 1);
-      ctx.globalAlpha = 0.9; ctx.fillStyle = "#f4f1ff";            // a clear bright heart
-      ctx.beginPath(); ctx.arc(p[0], p[1], BEAD / 4 * px, 0, Math.PI * 2); ctx.fill();
     } else {
       if (!r.flash) r.flash = ts;
       const k = (ts - r.flash) / FLASH;
-      if (k < 1) {                                                 // the whole connection, for a heartbeat
+      if (k < 1) {                                  // the thread slowly breathes into view, then away
+        const fade = Math.pow(Math.sin(Math.PI * k), 2);
         ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
-        ctx.strokeStyle = "rgb(" + col[n - 1] + ")";
-        ctx.globalAlpha = 0.07 * Math.sin(Math.PI * k); ctx.lineWidth = 4 * px; ctx.stroke();
-        ctx.globalAlpha = 0.3 * Math.sin(Math.PI * k); ctx.lineWidth = 0.8 * px; ctx.stroke();
+        ctx.lineJoin = ctx.lineCap = "round"; ctx.strokeStyle = "rgb(" + BLUE + ")";
+        ctx.globalAlpha = 0.025 * fade; ctx.lineWidth = 3 * px; ctx.stroke();
+        ctx.globalAlpha = 0.11 * fade; ctx.lineWidth = 0.7 * px; ctx.stroke();
       }
     }
     ctx.restore();
