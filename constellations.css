@@ -1,37 +1,67 @@
-/* Constellation panel. Background, border, colour and font come from the app's own .modal-card: only layout lives here. */
+/* Constellation panel: an index of named skies. Its own ink, type and rules; no artwork, glow or motion. */
 .con-modal.modal { z-index: 150; display: block; background: none; }
 .con-modal .modal-backdrop { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.con-modal .modal-card { position: fixed; margin: 0; transform: none; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; text-align: left;
-  left: max(4vw, env(safe-area-inset-left)); top: 50%; translate: 0 -50%; width: min(360px, 44vw); max-width: none; height: auto; max-height: 76vh; }
-.con-top { display: flex; align-items: center; }
+.con-modal .modal-card {
+  --con-ink: #0a0a13; --con-ivory: #e7e2d6; --con-mist: #9a9bb0; --con-blue: #a9b8d6; --con-rule: rgba(169,184,214,.14);
+  --con-serif: "Cormorant Garamond", "Cormorant", Georgia, serif; --con-pad: clamp(1.1rem, 3vw, 1.6rem); --con-gutter: 1.9rem;
+  position: fixed; margin: 0; transform: none; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; text-align: left;
+  left: max(4vw, env(safe-area-inset-left)); top: 50%; translate: 0 -50%; width: min(380px, 44vw); max-width: none; height: auto; max-height: 76vh;
+  padding: .6rem var(--con-pad) 1rem; background: var(--con-ink); color: var(--con-ivory); font-family: var(--con-serif);
+  border: 0; border-radius: 3px; box-shadow: 0 18px 60px rgba(0,0,0,.55); }
+.con-top { display: flex; align-items: center; margin: 0 -.6rem; }
 .con-gap { flex: 1; }
-.con-title { margin: .2rem 0 .8rem; font: inherit; font-size: 1.2rem; overflow-wrap: anywhere; }
-.con-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.con-note, .con-meta, .con-desc { font-size: .82rem; opacity: .55; }
-.con-link, .con-row, .con-pick { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: .5rem .4rem; min-height: 40px; }
+.con-modal .con-title { margin: .1rem 0 .7rem; padding: 0 0 .8rem; border-bottom: 1px solid var(--con-rule); font-family: var(--con-serif);
+  font-size: clamp(1.75rem, 4.2vw, 2.15rem); font-weight: 300; line-height: 1.08; letter-spacing: .005em; text-align: left; text-transform: none; text-shadow: none; color: var(--con-ivory); overflow-wrap: anywhere; }
+.con-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--con-rule) transparent; }
+.con-link, .con-row, .con-pick { background: none; border: 0; border-radius: 0; color: inherit; font: inherit; cursor: pointer; padding: .5rem .4rem; min-height: 40px; }
 .con-link { opacity: .7; }
 .con-link:hover, .con-link:focus-visible { opacity: 1; }
+.con-modal .con-link { opacity: 1; color: var(--con-mist); font-size: 1.05rem; font-style: italic; min-width: 44px; min-height: 44px; padding: .4rem .6rem; }
+.con-modal .con-link:hover { color: var(--con-ivory); }
+.con-modal .con-x { font-style: normal; font-size: 1.5rem; font-weight: 300; }
+.con-modal button:focus-visible { outline: 1px solid var(--con-blue); outline-offset: -2px; }
+.con-modal .con-note, .con-modal .con-desc, .con-modal .modal-date { margin: 0 0 .5rem; color: var(--con-mist); font-size: 1rem; font-style: italic; line-height: 1.4; text-align: left; opacity: 1; }
+.con-modal .con-desc { color: var(--con-ivory); font-size: 1.12rem; font-style: normal; white-space: pre-line; overflow-wrap: anywhere; }
 .con-row { display: flex; width: 100%; padding: .7rem 0; text-align: left; }
-.con-row:disabled { opacity: .4; }
-.con-text { display: flex; flex: 1; justify-content: space-between; align-items: baseline; gap: 1rem; min-width: 0; }
-.con-name { overflow-wrap: anywhere; }
-.con-menu { position: absolute; right: .8rem; top: 3.2rem; z-index: 2; max-height: calc(100% - 4rem); overflow-y: auto; background: var(--modal-bg, #0b0a14); border-radius: 10px; padding: .4rem .8rem; }
+.con-row:disabled { opacity: .4; cursor: default; }
+.con-modal .con-row { position: relative; padding: .8rem 0 .85rem; border-bottom: 1px solid var(--con-rule); }
+.con-modal .con-row:last-of-type { border-bottom: 0; }
+.con-text { display: flex; flex: 1; flex-direction: column; gap: .2rem; min-width: 0; }
+.con-name { font-size: 1.38rem; line-height: 1.15; overflow-wrap: anywhere; }
+.con-meta { color: var(--con-mist); font-size: .95rem; font-style: italic; }
+.con-row:not(:disabled):hover .con-name { color: var(--con-blue); }
+.con-removes .con-text { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 1rem; }
+/* A record's stars are strung on one thread, in the order they are joined */
+.con-record .con-row { padding-left: var(--con-gutter); border-bottom: 0; }
+.con-record .con-row::before { content: ""; position: absolute; left: 3px; top: calc(.8rem + .6rem); width: 5px; height: 5px; border-radius: 50%; background: var(--con-blue); }
+.con-record .con-row:not(:last-of-type)::after { content: ""; position: absolute; left: 5px; top: calc(.8rem + 1.3rem); bottom: calc(-.8rem - .3rem); width: 1px; background: rgba(169,184,214,.28); }
+.con-modal .con-action { display: block; width: 100%; margin-top: .6rem; padding: .8rem 0; border-top: 1px solid var(--con-rule); color: var(--con-blue); font-size: 1.2rem; text-align: left; }
+.con-menu { position: absolute; right: .8rem; top: 3.4rem; z-index: 2; min-width: 12rem; max-height: calc(100% - 4rem); overflow-y: auto; background: #11111d; border: 1px solid var(--con-rule); border-radius: 2px; padding: .2rem .6rem; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
 .con-menu[hidden] { display: none; }
 .con-menu > div { display: flex; flex-direction: column; }
+.con-menu > div + div { border-top: 1px solid var(--con-rule); }
 .con-menu .con-link { text-align: left; }
+.con-modal .con-danger { color: #c59a98; }
 #memory-modal.over-archive { z-index: 160; }
-.con-body input, .con-body textarea { box-sizing: border-box; width: 100%; margin: .3rem 0; padding: .5rem 0; background: none; color: inherit; font: inherit; border: 0; border-bottom: 1px solid rgba(255,255,255,.15); }
+.con-body input, .con-body textarea { box-sizing: border-box; width: 100%; margin: .3rem 0; padding: .5rem 0; background: none; color: inherit; font: inherit; font-size: 1.15rem; border: 0; border-radius: 0; border-bottom: 1px solid var(--con-rule); }
+.con-body textarea { resize: vertical; min-height: 4.5rem; }
+.con-body input:focus, .con-body textarea:focus { outline: none; border-bottom-color: var(--con-blue); }
+.con-body ::placeholder { color: var(--con-mist); font-style: italic; opacity: .8; }
+.con-modal .field-group { margin: 0 0 1rem; padding: 0; }
 .con-stars { text-align: left; }
-.con-star { display: flex; flex-wrap: wrap; align-items: center; }
+.con-star { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--con-rule); }
 .con-star[hidden] { display: none; }
 .con-star > div { width: 100%; }
-.con-pick { flex: 1; min-height: 44px; text-align: left; opacity: .6; transition: opacity .3s, text-shadow .3s; }
-.con-pick::before { content: attr(data-n); display: inline-block; width: 2.2rem; text-align: center; color: var(--accent-bright); }
-.con-pick[aria-pressed="true"] { opacity: 1; text-shadow: 0 0 10px var(--accent-bright); }
+.con-modal .con-pick { flex: 1; min-width: 0; min-height: 48px; padding: .55rem 0 .55rem var(--con-gutter); position: relative; color: var(--con-mist); font-size: 1.2rem; text-align: left; overflow-wrap: anywhere; }
+.con-pick::before { content: attr(data-n); position: absolute; left: 0; width: 1.1rem; text-align: center; color: var(--con-blue); font-variant-numeric: lining-nums; }
+.con-modal .con-pick[aria-pressed="true"] { color: var(--con-ivory); }
+.con-modal .modal-memory { font-family: var(--con-serif); font-size: 1.1rem; line-height: 1.45; text-align: left; white-space: pre-line; }
 .con-bar .con-link { display: inline-block; }
 .con-bar .modal-date { margin: 0 0 0.2rem; }
 .con-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; text-align: center; background: var(--modal-bg); padding: 0.6rem 0.6rem max(0.6rem, env(safe-area-inset-bottom)); }
 @media (orientation: portrait) {
-  .con-modal .modal-card { left: 0; top: auto; bottom: 0; translate: none; width: 100%; max-height: 44dvh; padding-bottom: max(.8rem, env(safe-area-inset-bottom)); }
+  .con-modal .modal-card { left: 0; top: auto; bottom: 0; translate: none; width: 100%; max-height: 44dvh; border-radius: 0; border-top: 1px solid var(--con-rule);
+    --con-pad: max(1.25rem, calc((100% - 34rem) / 2)); padding-bottom: max(.8rem, env(safe-area-inset-bottom)); }
 }
-@media (orientation: landscape) and (max-height: 500px) { .con-modal .modal-card { max-height: 94vh; } }
+@media (orientation: landscape) and (max-height: 500px) { .con-modal .modal-card { max-height: 94vh; }
+  .con-modal .con-title { font-size: 1.5rem; margin-bottom: .4rem; padding-bottom: .5rem; } }
