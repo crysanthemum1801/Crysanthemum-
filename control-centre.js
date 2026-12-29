@@ -757,15 +757,15 @@
     " float edge=R+(n1-.5)*4.2+(n2-.5)*1.4;",
     " float body=smoothstep(2.3,3.05,R)*(1.-smoothstep(6.2,13.2,edge));",
     " float t=clamp((R-2.5)/8.5,0.,1.);",
-    " vec3 c=mix(vec3(1.50,1.38,1.30), vec3(.60,.50,1.04), smoothstep(0.,.30,t));",
-    " c=mix(c, vec3(.18,.15,.45), smoothstep(.08,.62,t));",
-    " c=mix(c, vec3(.18,.085,.17), smoothstep(.32,.94,t));",
-    " c=mix(c, vec3(.058,.060,.140), smoothstep(.60,1.15,t));",
+    " vec3 c=mix(vec3(1.00,.98,1.02), vec3(.49,.48,.70), smoothstep(0.,.30,t));",
+    " c=mix(c, vec3(.21,.215,.35), smoothstep(.08,.62,t));",
+    " c=mix(c, vec3(.15,.115,.18), smoothstep(.32,.94,t));",
+    " c=mix(c, vec3(.062,.072,.118), smoothstep(.60,1.15,t));",
     // occasional amber/gold, carried by the existing flow texture
     " float ember=smoothstep(.52,.76,n2)*smoothstep(0.,.26,t)*(1.-smoothstep(.30,.82,t));",
-    " c=mix(c, vec3(.92,.55,.32), ember*.54);",
-    " float dop=clamp(pow(1.-cos(phi)*.40,2.6),.38,2.2);",     // the side turning toward us is brighter
-    " float lum=(.16+1.55*tex*tex)*(.55+.9*n3)*dop*(1.-.45*t);",
+    " c=mix(c, vec3(.68,.50,.39), ember*.45);",
+    " float dop=clamp(pow(1.-cos(phi)*.32,2.4),.48,1.7);",     // the side turning toward us is brighter
+    " float lum=(.22+1.15*tex*tex)*(.55+.9*n3)*dop*(1.-.45*t);",
     // cold dust lanes: they absorb rather than glow, which gives the disk its thickness
     " float dust=smoothstep(.50,.70,m.w*.7+n3*.3)*smoothstep(3.6,5.6,R);",
     " vec3 col=mix(c*lum, vec3(.010,.012,.026), dust*.82);",
@@ -773,7 +773,7 @@
     " alpha*=1.-smoothstep(.22,.75,fw);",                   // sub-pixel images blend into the ring, no dotting
     // the orbit path (R = 5.7): same flow sample as the surrounding gas, so it cannot drift out of step
     " float rail=exp(-pow((R-5.7)/max(.20,fw),2.)), bead=smoothstep(.40,.66,n1*.55+n2*.45);",
-    " col+=mix(vec3(.34,.27,.66), vec3(.80,.62,.66), bead*bead)*rail*(.08+.46*bead)*min(dop,1.5);",
+    " col+=mix(vec3(.29,.30,.50), vec3(.66,.60,.70), bead*bead)*rail*(.08+.46*bead)*min(dop,1.5);",
     " alpha=max(alpha, rail*(.10+.30*bead)*(1.-smoothstep(.22,.75,fw)));",
     " return vec4(col*alpha, alpha); }",
     "void main(){",
@@ -789,7 +789,7 @@
     "  neb+=vec3(.016,.008,.003)*smoothstep(.58,.82,c2);",
     "  col+=neb*cloud*(.55+.9*grain)*away; }",
     // lensed glow hugging the shadow
-    " col+=(1.-shadow)*(vec3(.27,.25,.72)*exp(-max(b-2.6,0.)*2.3)*.42+vec3(.085,.062,.21)*exp(-max(b-2.6,0.)*.55)*.30)*mix(.6,1.1,up);",
+    " col+=(1.-shadow)*(vec3(.23,.25,.46)*exp(-max(b-2.6,0.)*2.3)*.42+vec3(.072,.070,.145)*exp(-max(b-2.6,0.)*.55)*.30)*mix(.6,1.1,up);",
     // ── inside the shadow: a sphere with depth, not a flat hole
     " if(shadow>0.){ float q=b/2.598, a=ang/6.2831853, lg=log(q+.06);",
     "  float n1=texture2D(NOISE,vec2(a*2.+lg*.55-T*.006, q*.55+T*.011)).r;",
@@ -805,8 +805,8 @@
     "  core+=vec3(.032,.026,.074)*exp(-dot(lp,lp)*3.2)*(.55+.9*n2);",
     "  core+=vec3(.022,.018,.056)*pow(q,3.)+vec3(.17,.12,.38)*pow(q,14.)*mix(.35,1.,up);",
     "  float lit=smoothstep(-.15,.85,sc.y/max(b,.001)+.22*sc.x/max(b,.001));",
-    "  core+=vec3(.86,.76,.90)*exp(-pow((q-.79)/max(.0055,px*.4),2.))*lit*.55*pulse;",   // inner lensed image
-    "  core+=vec3(.50,.36,.78)*exp(-pow((q-.79)/.05,2.))*lit*.08;",
+    "  core+=vec3(.62,.60,.73)*exp(-pow((q-.79)/max(.0055,px*.4),2.))*lit*.55*pulse;",   // inner lensed image
+    "  core+=vec3(.37,.33,.53)*exp(-pow((q-.79)/.05,2.))*lit*.08;",
     "  core+=vec3(.46,.31,.64)*exp(-pow((q-.925)/.011,2.))*(.10+.20*n2);",
     // soft, broken crescent of refracted light deep inside: not a ring
     "  float bend=q-.52-(n1-.5)*.16;",
@@ -814,18 +814,18 @@
     "  col=mix(col,core,shadow); }",
     // photon ring, slightly uneven like real lensed gas
     " float knots=.78+.44*texture2D(NOISE,vec2(ang/6.2831853*3.-T*.014,.21)).g;",
-    " col+=mix(vec3(1.10,.86,.68), vec3(.97,.93,1.04), up)*exp(-pow((b-2.64)/max(.040,px),2.))*mix(.30,1.05,up)*knots*pulse;",
-    " col+=vec3(.40,.30,.82)*exp(-pow((b-2.72)/.17,2.))*mix(.18,.48,up)*pulse;",
+    " col+=mix(vec3(.78,.66,.60), vec3(.68,.69,.82), up)*exp(-pow((b-2.64)/max(.040,px),2.))*mix(.30,1.05,up)*knots*pulse;",
+    " col+=vec3(.28,.28,.49)*exp(-pow((b-2.72)/.17,2.))*mix(.18,.48,up)*pulse;",
     " vec4 back=gas(HIT1,uv), front=gas(HIT0,uv);",
     " col=col*(1.-back.a)+back.rgb*.85; col=col*(1.-front.a)+front.rgb;",
-    " col=1.-exp(-col*1.22); col=pow(col,vec3(1.04));",
-    " col=mix(vec3(dot(col,vec3(.299,.587,.114))), col, .84);",
+    " col=1.-exp(-col*1.10); col=pow(col,vec3(1.04));",
+    " col=mix(vec3(dot(col,vec3(.299,.587,.114))), col, .72);",
     // distant stars and three tiny comets, left side only, static
     " { float far=smoothstep(3.6,8.,b)*(1.-smoothstep(.55,.80,uv.x));",
     "  vec2 cell=floor(gl_FragCoord.xy/26.), f=gl_FragCoord.xy-cell*26.;",
     "  float k=hash(vec3(cell,3.)); vec2 o=3.+20.*vec2(hash(vec3(cell,5.)),hash(vec3(cell,9.)));",
-    "  col+=vec3(.72,.74,.90)*step(.80,k)*smoothstep(1.3,.2,length(f-o))*(.07+.14*hash(vec3(cell,11.)))*far;",
-    "  for(int i=0;i<3;i++){ vec2 h=i==0?vec2(.13,.82):i==1?vec2(.30,.23):vec2(.09,.43);",
+    "  col+=vec3(.72,.74,.90)*step(.73,k)*smoothstep(1.3,.2,length(f-o))*(.07+.14*hash(vec3(cell,11.)))*far;",
+    "  for(int i=0;i<5;i++){ vec2 h=i==0?vec2(.13,.82):i==1?vec2(.30,.23):i==2?vec2(.09,.43):i==3?vec2(.24,.61):vec2(.43,.91);",
     "   vec2 q=gl_FragCoord.xy-h*RES, d=normalize(vec2(-.86,.50)); float len=min(RES.x,RES.y)*(i==1?.075:.052);",
     "   float along=dot(q,d)/len, across=q.x*d.y-q.y*d.x;",
     "   float tail=step(0.,along)*step(along,1.)*pow(1.-clamp(along,0.,1.),2.)*exp(-across*across/.7);",
@@ -948,6 +948,7 @@
       last = now; seen = spin;
       gl.uniform1f(U.T, still ? 0 : (now / 1000) % 2600); gl.uniform1f(U.SPIN, spin);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (!still && canvas._flow) canvas._flow(now / 1000);   // same frame, same clock
     }
     canvas._raf = requestAnimationFrame(frame);
   }
@@ -995,7 +996,7 @@
   // ═══════════════════════════════════════════════════════════
   var STARS = [
     // The single designated feature control
-        { id: "constellations", orbit: "upper", theta: rad(-122), size: 1.0, tint: "cream", feature: true }
+        { id: "constellations", orbit: "upper", theta: rad(140), size: 1.0, tint: "cream", feature: true }
   ];
   // Seconds per revolution; the two orbits turn at different rates and in opposite senses
   var ORBIT_MOTION = {
@@ -1249,18 +1250,15 @@
       return T;
     }
 
-    // Longest run of orbit angles that lies comfortably inside the viewport
-    function visibleArc(T, W, H) {
-      var best = 0, start = 0, run = 0, i, k;
-      for (i = 0; i < LUT_N * 2; i++) {
-        k = i % LUT_N;
-        if (T.x[k] > 24 && T.x[k] < W - 36 && T.y[k] > 36 && T.y[k] < H - 56) {
-          run++;
-          if (run > best && run <= LUT_N) { best = run; start = i - run + 1; }
-        } else run = 0;
-      }
-      return best ? { lo: start / LUT_N * TAU, span: best / LUT_N * TAU } : null;
-    }
+    // Angular speed of the gas at the orbit's radius: the shader's w = 1.5 * R^-1.5 with R = 5.7
+    var FLOW_W = 1.5 * Math.pow(5.7, -1.5);
+    var flowStart = null;
+    state.flow = 0;
+    surface._flow = function (t) {
+      if (flowStart === null) flowStart = t;
+      state.flow = (FLOW_W * (t - flowStart)) % TAU;
+      placeOrbit("upper");
+    };
 
     // ── Full (re)build for a given size
     function rebuild() {
@@ -1324,7 +1322,6 @@
       starsFar.textContent = "";
       starsNear.textContent = "";
       state.lut = { upper: buildLut(state.orbits.upper, L), lower: buildLut(state.orbits.lower, L) };
-      state.arc = visibleArc(state.lut.upper, W, H);
       state.byOrbit = { upper: [], lower: [] };
       state.stars = STARS.map(function (def, si) {
         var T = state.lut[def.orbit], mk = 0, k;
@@ -1341,6 +1338,10 @@
           trail: el.querySelectorAll(".cc-trail"), grad: el.querySelector(".cc-trail-grad"), glyph: el.querySelector(".cc-glyph") };
       });
       state.stars.forEach(function (s) { state.byOrbit[s.def.orbit].push(s); });
+      var rs = 2.598 * L.upper.Rx / 5.7;
+      var mask = "radial-gradient(circle at " + L.cx.toFixed(1) + "px " + L.cy.toFixed(1) + "px, transparent " +
+        (rs - 3).toFixed(1) + "px, #000 " + (rs + 3).toFixed(1) + "px)";
+      starsFar.style.webkitMaskImage = starsFar.style.maskImage = mask;
       // Central star
             starEl.style.transform = "translate(" + L.cx.toFixed(1) + "px," + L.cy.toFixed(1) + "px)";
       exitBtn.style.transform = starEl.style.transform;
@@ -1409,12 +1410,7 @@
       var T = state.lut[name], list = state.byOrbit[name], off = state.off[name], N = LUT_N, fp = null;
       for (var i = 0; i < list.length; i++) {
         var s = list[i], def = s.def;
-        var theta = def.theta + off, edge = 1, arc = def.feature && state.arc;
-        if (arc) {   // drag moves 1:1 and wraps within the on-screen stretch
-          var w = (((off + arc.span / 2) % arc.span) + arc.span) % arc.span;
-          theta = arc.lo + w;
-          edge = clamp(Math.min(w, arc.span - w) / 0.08, 0.4, 1);
-        }
+        var theta = def.theta + off + (def.feature ? state.flow : 0);
         var f = (theta / TAU) % 1;
         f = (f < 0 ? f + 1 : f) * N;
         if (f >= N) f -= N;
@@ -1426,15 +1422,19 @@
         if (def.feature) sc = clamp(sc, 0.9, 1.25);
         var oa = bg ? T.of : T.on;
         var tf = "translate3d(" + x.toFixed(2) + "px," + y.toFixed(2) + "px,0) scale(" + (sc / s.ref).toFixed(4) + ")";
-        var op = (Math.max(def.feature ? 0.8 : 0, lerp(oa[i0], oa[i1], t)) * edge).toFixed(3);
+        var op = (def.feature ? Math.max(0.85, T.on[i0]) : lerp(oa[i0], oa[i1], t)).toFixed(3);
         if (tf !== s.tf) { s.el.style.transform = tf; s.tf = tf; if (s.glyph) fitToPath(s, T, i0, x, y, sc); }
         if (op !== s.op) { s.el.style.opacity = op; s.op = op; }
-                        s.hx = x; s.hy = y; s.hr = def.feature ? Math.max(22 * sc, 28) : 15 * sc;   // live hit area for starting an orbit drag on a star
-        if (def.feature) fp = { x: x, y: y, sc: sc, n: lerp(T.n[i0], T.n[i1], t) };
+                        var hidden = x > L.W - 8 || y < 0 || y > L.H ||
+          (bg === 1 && Math.hypot(x - L.cx, y - L.cy) < 2.598 * L.upper.Rx / 5.7);
+        s.hx = x; s.hy = y; s.hr = hidden ? 0 : def.feature ? Math.max(22 * sc, 28) : 15 * sc;   // live hit area for starting an orbit drag on a star
+        if (def.feature) fp = { hidden: hidden, x: x, y: y, sc: sc, n: lerp(T.n[i0], T.n[i1], t) };
       }
       if (fp) {
         var ft = "translate(" + fp.x.toFixed(1) + "px," + fp.y.toFixed(1) + "px)";
         if (ft !== state.ft) { feature.style.transform = ft; state.ft = ft; }
+        feature.style.pointerEvents = fp.hidden ? "none" : "";
+        label.style.visibility = fp.hidden ? "hidden" : "";
         var lw = state.labelW, lh = state.labelH, pad = 14;
         var lx = clamp(fp.x - lw / 2, pad, L.W - lw - pad);
         var ly = clamp(fp.y + 26 * L.u + 14 * fp.sc, pad, L.H - lh - pad);
