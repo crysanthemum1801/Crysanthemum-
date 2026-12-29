@@ -158,11 +158,11 @@
         ratio: 0.42,
         tilt: rad(-24)
       },
-      upper: {
-        cx: cx, cy: cy, Rx: RxU, Rz: RxU * 0.74,
-        pitch: rad(15 + 14 * (vs - 1)), yaw: rad(13), roll: rad(-15),
-        yc: -r * 1.9 * vs, F: RxU * 3.9
-      },
+      upper: (function () {
+        var Rx = Math.min(W * (aspect > 1 ? 0.37 : 0.42), r * 6.4), Rz = Rx * 0.9;
+        return { cx: cx, cy: cy, Rx: Rx, Rz: Rz, pitch: Math.asin(clamp(Math.min(H * 0.33, r * 3.4) / Rz, 0.2, 0.92)),
+          yaw: 0, roll: rad(-9), yc: 0, F: Rx * 3.9 };
+      })(),
       lower: {
         cx: cx, cy: cy, Rx: RxU * 0.95, Rz: RxU * 0.95 * 0.72,
         pitch: rad(14 + 14 * (vs - 1)), yaw: rad(-12), roll: rad(-13),
@@ -231,9 +231,9 @@
 
   var ORBIT_STYLE = {
     upper: {
-      near: hex("#ffd9a0"), far: hex("#6f64b8"),
-      edge: hex("#fff0d6"),
-      glow: hex("#d88a62"), glowFar: hex("#5a4aa0"),
+      near: hex("#cfe4ff"), far: hex("#56659a"),
+      edge: hex("#ffffff"),
+      glow: hex("#5f8fd0"), glowFar: hex("#343f70"),
       bright: makeBrightness(11, [[rad(-115), 0.55, 0.38], [rad(35), 0.5, 0.25], [rad(150), 0.4, 0.15]]),
       wob: makeBrightness(5, [])
     },
@@ -288,24 +288,11 @@
       var nb = smooth(1.5, 0.75, Math.sqrt(mx * mx + my * my) / st.r);
       var back = z > 0 ? 0.64 - 0.3 * nb : 1 - 0.4 * nb;
       var body = mixc(style.near, style.far, smooth(0.25, 0.9, d));
-      var w = u * lerp(0.5, 1.5, Math.pow(n, 1.25)) * (0.82 + 0.34 * style.wob(thm)) * (1 - 0.25 * nb);
-      var op = clamp(lerp(0.10, 0.64, Math.pow(n, 1.1)) * br * back, 0.04, 1);
+      var w = u * lerp(1.1, 2.4, Math.pow(n, 1.25)) * (0.82 + 0.34 * style.wob(thm)) * (1 - 0.25 * nb);
+      var op = clamp(lerp(0.24, 0.8, Math.pow(n, 1.1)) * br * back, 0.04, 1);
       var bucket = (z > 0 ? far : near)[bandOf(d)];
       bucket.push(ln(a, b, rgbS(body), w, op));
       bucket.push(ln(edge[i], edge[i + 1], rgbS(style.edge), w * 0.42, clamp(op * 0.6, 0, 1)));
-      if (i % 14 === 7) {   // fine, sparse orbital graduations
-        bucket.push(ln(orbit.point(thm, 0.992), orbit.point(thm, 1.008), rgbS(body), w * 0.7, clamp(op * 0.75, 0, 1)));
-      }
-      if (i % 3 === 0 && i % 28 < 17 && i + 3 <= N) {   // faint dashed echo ring just outside the path
-        bucket.push(ln(echo[i], echo[i + 3], rgbS(body), w * 0.5, clamp(op * 0.3, 0, 1)));
-      }
-      if (i % 70 === 35) {   // soft waypoint markers
-        var mc = rgbS(mixc(body, C.light, 0.4)), mp = orbit.point(thm, 1);
-        var mr = Math.max(u * mp.s * (0.7 + 0.9 * n), 0.6);
-        bucket.push(ln(orbit.point(thm, 0.978), orbit.point(thm, 1.022), mc, w * 0.8, clamp(op * 0.8, 0, 1)));
-        bucket.push(dotEl(mp, mr * 4.2, mc, clamp(op * 0.12, 0, 1)));
-        bucket.push(dotEl(mp, mr * 1.5, mc, clamp(op * 0.95, 0, 1)));
-      }
       if (i % 3 === 0) {
         var c = pts[Math.min(i + 3, N)];
         var gl = ln(a, c, rgbS(mixc(style.glow, style.glowFar, smooth(0.2, 0.9, d))),
@@ -367,24 +354,14 @@
     return "<defs>" + s + "</defs>";
   }
 
-  // The Constellations feature: a star-chart badge, stars coloured by temperature
-  function constellationMarkup(id) {
-    var P = [[-23, 13], [-12, 1], [1, 5], [10, -10], [22, -19], [17, 12], [-7, -20]];
-    var R = [3, 2.6, 3.4, 5.2, 3, 3.6, 2.4];
-    var K = ["#ff9d7a", "#ffd08a", "#fff6da", "#a9d4ff", "#ffffff", "#ffc46b", "#c9b8ff"];
-    var s = '<radialGradient id="' + id + '-em" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#35468a"/>' +
-      '<stop offset=".55" stop-color="#1a1d4c"/><stop offset="1" stop-color="#0a0a22"/></radialGradient>' +
-      '<circle r="44" fill="none" stroke="#7fc4ff" stroke-opacity=".22" stroke-width="5"/>' +
-      '<circle r="39" fill="url(#' + id + '-em)" stroke="#ffe2ac" stroke-width="2.4"/>' +
-      '<g class="cc-orrery"><circle r="46" fill="none" stroke="#ffd59a" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="46 98.5"/>' +
-      '<circle cx="46" r="3.2" fill="#fff4dc"/><circle cx="-46" r="2.2" fill="#9fd2ff"/></g>' +
-      '<path d="M-23 13L-12 1L1 5L10 -10L22 -19M10 -10L17 12L1 5M-12 1L-7 -20" fill="none" stroke="#b9dcff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
-    P.forEach(function (p, k) {
-      var at = '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="';
-      s += '<g class="cc-tw" style="animation-delay:-' + (k * 0.55).toFixed(2) + 's">' +
-        at + (R[k] * 1.9) + '" fill="' + K[k] + '" opacity=".25"/></g>' + at + R[k] + '" fill="' + K[k] + '"/>';
+  // The Constellations feature: a minimal badge
+  function constellationMarkup() {
+    var s = '<circle r="38" fill="#02040c" stroke="#fff" stroke-width="2.6"/>' +
+      '<path d="M-20 14L-7 -3L8 6L17 -15" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+    [[-20, 14], [-7, -3], [8, 6]].forEach(function (p) {
+      s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4.6" fill="#fff"/>';
     });
-    return s;
+    return s + '<g transform="translate(17 -15)"><path class="cc-tw" d="' + star4(14, 14, 0.12) + '" fill="#bfe3ff"/><circle r="3.6" fill="#fff"/></g>';
   }
 
   function starMarkup(id, tint, feature) {
@@ -646,120 +623,85 @@
     }
   }
   // Ivory heart, champagne, amber, rose, violet, indigo: the colours of your universe, by distance from the core.
-  var NOVA = [[0, 232, 244, 255], [0.12, 110, 176, 232], [0.26, 72, 160, 164], [0.4, 232, 170, 108],
-    [0.52, 190, 80, 100], [0.66, 112, 70, 140], [0.8, 52, 62, 120], [2, 20, 26, 58]];
-  function novaColor(t) {
-    for (var i = 1; i < NOVA.length - 1 && t > NOVA[i][0]; i++) {}
-    var a = NOVA[i - 1], b = NOVA[i], k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1);
-    return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k];
-  }
   function sq(v) { return v * v; }
-  function ridge(n, p) { return Math.pow(clamp(1 - Math.abs(n - 0.5) * 5, 0, 1), p); }
-  function paintNova(N, noise) {
+  // Black hole in units of its shadow radius: lensed halo, shadow, photon ring, then the tilted dust disk.
+  var HALO = [[0, 236, 250, 255], [0.16, 135, 205, 252], [0.42, 66, 104, 172], [1, 34, 34, 64]];
+  var DISK = [[1.2, 228, 242, 255], [1.7, 112, 160, 218], [2.4, 52, 68, 114], [3.4, 30, 32, 56], [5, 12, 12, 24]];
+  function shade(R, t) {
+    for (var i = 1; i < R.length - 1 && t > R[i][0]; i++) {}
+    var a = R[i - 1], b = R[i], k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1);
+    return [lerp(a[1], b[1], k), lerp(a[2], b[2], k), lerp(a[3], b[3], k)];
+  }
+  function paintHole(N, noise) {
     var cv = document.createElement("canvas"); cv.width = cv.height = N;
     var ctx = cv.getContext("2d"), img = ctx.createImageData(N, N), d = img.data;
+    var ct = Math.cos(rad(-9)), sn = Math.sin(rad(-9)), o = [0, 0, 0, 0];
+    function over(r, g, b, a) {                 // premultiplied "paint on top"
+      a = clamp(a, 0, 1);
+      o[0] = r * a + o[0] * (1 - a); o[1] = g * a + o[1] * (1 - a); o[2] = b * a + o[2] * (1 - a); o[3] = a + o[3] * (1 - a);
+    }
+    function streak(a, r, f) { return noise.fbm3(Math.cos(a) * 1.7, Math.sin(a) * 1.7, r * f, 3); }
     for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
-      var u = x / N * 2 - 1, v = y / N * 2 - 1, r = Math.sqrt(u * u + v * v);
-      if (r > 0.8) continue;
-      var a = noise.fbm2(u * 4 + 7, v * 4 + 3, 4), b = noise.fbm2(u * 4 + 31, v * 4 + 17, 4);
-      var wu = u + (a - 0.5) * 0.24, wv = v + (b - 0.5) * 0.24;
-      var er = Math.hypot(wu * 0.92 + wv * 0.2, wv * 1.08 - wu * 0.12);
-      var shell = Math.exp(-sq((er - 0.32) / 0.1));
-      var wi = Math.exp(-sq(er / 0.2)) * (0.3 + 0.8 * b);
-      var web = shell * (ridge(noise.fbm2(wu * 11 + 5, wv * 11 + 9, 4), 3) +
-        0.6 * ridge(noise.fbm2(wu * 19 + 41, wv * 19 + 2, 3), 4));
-      var cloud = shell * clamp((a - 0.35) * 1.8, 0, 1) * 0.55;
-      var core = Math.exp(-sq(r / 0.045));
-      var out = clamp((er - 0.25) / 0.15, 0, 1), teal = clamp((b - 0.52) * 7, 0, 1);
-      var i = (y * N + x) * 4, sum = wi + web + cloud + 0.0001;
-      for (var k = 0; k < 3; k++) {
-        var fc = lerp([255, 204, 128][k], [222, 84, 90][k], out);
-        fc = lerp(fc, [80, 196, 184][k], teal);
-        var c = ([86, 156, 232][k] * wi + fc * web + [128, 76, 148][k] * cloud) / sum;
-        d[i + k] = lerp(c * (0.9 + 0.35 * clamp(web, 0, 1)), [242, 248, 255][k], core);
+      var u = (x / N * 2 - 1) / 0.19, v = (y / N * 2 - 1) / 0.19;
+      var px = u * ct + v * sn, py = v * ct - u * sn, r = Math.sqrt(px * px + py * py);
+      if (r > 5.2) continue;
+      var w = noise.fbm2(px * 1.4 + 9, py * 1.4 + 4, 4) - 0.5;
+      o[0] = o[1] = o[2] = o[3] = 0;
+      var up = clamp(0.5 - py * 0.8, 0, 1), t = (r - 1) / (lerp(1.5, 1.8, up));
+      if (t > -0.05 && t < 1) {
+        var s = streak(Math.atan2(py, px), r + w * 0.12, 8), c = shade(HALO, t), warm = (1 - up) * clamp(t * 2.5, 0, 0.8);
+        var I = Math.exp(-2.2 * Math.max(t, 0)) * (0.3 + 1.6 * clamp((s - 0.32) * 2.2, 0, 1));
+        over(lerp(c[0], 168, warm), lerp(c[1], 98, warm), lerp(c[2], 100, warm), I * (1 - t) * lerp(0.75, 1.25, up));
       }
-      d[i + 3] = 255 * clamp(sum + core, 0, 1) * clamp((0.8 - r) / 0.2, 0, 1);
+      over(1, 3, 10, (1.03 - r) / 0.05);
+      over(212, 240, 255, Math.exp(-sq((r - 1.06) / 0.055)) * lerp(0.45, 1, up));
+      over(225, 238, 255, Math.exp(-sq((r - 0.8) / 0.016)) * clamp(0.7 - py * 2, 0, 1) * 0.9);
+      var yd = (py + w * 0.22) / 0.15, rd = Math.sqrt(px * px + yd * yd) + w * 0.8;
+      if (rd > 1.15 && rd < 5 && (yd > 0 || r > 1)) {
+        var a = Math.atan2(yd, px), n = streak(a, rd, 2.6), fine = streak(a, rd, 9);
+        var dust = clamp((n * 0.65 + fine * 0.35 - 0.36) * 2.8, 0, 1), col = shade(DISK, rd);
+        var light = (0.35 + 1.15 * dust) * (1 - 0.22 * clamp(px / 3, -1, 1));
+        over(col[0] * light, col[1] * light, col[2] * light,
+          smooth(1.15, 1.6, rd) * (1 - smooth(2.6, 4.9, rd)) * clamp(0.45 + 0.8 * dust, 0, rd > 2 ? 0.86 : 1));
+      }
+      var i = (y * N + x) * 4;
+      if (o[3] > 0) { d[i] = o[0] / o[3]; d[i + 1] = o[1] / o[3]; d[i + 2] = o[2] / o[3]; d[i + 3] = 255 * o[3]; }
     }
     ctx.putImageData(img, 0, 0);
     return cv;
   }
-  function paintStarShell(canvas, size, noise) {
-    var S = 400, h = S / 2;
+  function paintStarShell(canvas) {                 // infalling matter; CSS spins it in the disk's plane
+    var S = 400, h = S / 2, rand = rng(5521);
     canvas.width = S; canvas.height = S;
-    var ctx = canvas.getContext("2d"), img = ctx.createImageData(S, S), d = img.data;
-    for (var y = 0; y < S; y++) for (var x = 0; x < S; x++) {
-      var u = x / h - 1, v = y / h - 1, r = Math.sqrt(u * u + v * v), i = (y * S + x) * 4;
-      if (r > 0.96) continue;
-      var n = noise.fbm2(u * 3.5 + 20, v * 3.5 + 9, 4), c = novaColor(0.3 + r * 0.55 + (n - 0.5) * 0.5);
-      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2];
-      d[i + 3] = 255 * clamp((n - 0.36) * 2, 0, 1) * Math.exp(-sq(r / 0.56)) * clamp((0.96 - r) / 0.3, 0, 1);
-    }
-    ctx.putImageData(img, 0, 0);
-    var rand = rng(5521);                                   // flung ejecta
-    for (var j = 0; j < 220; j++) {
-      var t = rand() * TAU, m = h * (0.34 + 0.5 * rand() * rand());
-      ctx.fillStyle = "rgba(" + (j % 3 ? "255,214,160," : "160,210,255,") + (0.2 + 0.6 * rand()) + ")";
-      ctx.beginPath(); ctx.arc(h + Math.cos(t) * m, h + Math.sin(t) * m, 0.3 + rand() * 0.9, 0, TAU); ctx.fill();
+    var ctx = canvas.getContext("2d");
+    for (var i = 0; i < 190; i++) {
+      var R = h * 0.19 * (2 + 2.9 * rand()), a = rand() * TAU;
+      ctx.strokeStyle = "rgba(" + (i % 4 ? "150,195,255," : "240,248,255,") + (0.12 + 0.45 * rand()) + ")";
+      ctx.lineWidth = 0.8 + 2.4 * rand();
+      ctx.beginPath(); ctx.arc(h, h, R, a, a + 0.15 + 0.8 * rand()); ctx.stroke();
     }
   }
   function paintStarSurface(canvas, size, noise, perf) {
-    var S = clamp(Math.round(size), 320, 900), h = S / 2;
+    var S = clamp(Math.round(size), 320, 900);
     canvas.width = S; canvas.height = S;
-    var ctx = canvas.getContext("2d");
-    ctx.drawImage(paintNova(Math.round(Math.min(S, 460 * (perf || 1))), noise), 0, 0, S, S);
-    ctx.globalCompositeOperation = "lighter";
-    ctx.save(); ctx.translate(h, h); ctx.rotate(rad(28));
-    [-1, 1].forEach(function (side) {                       // polar jets
-      var g = ctx.createLinearGradient(0, 0, 0, side * h * 0.68);
-      g.addColorStop(0, "rgba(210,236,255,.75)"); g.addColorStop(0.4, "rgba(100,170,240,.3)");
-      g.addColorStop(1, "rgba(110,90,200,0)");
-      ctx.fillStyle = g;
-      [0.05, 0.018].forEach(function (w) {
-        ctx.beginPath(); ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(h * w, side * h * 0.4, 0, side * h * 0.68);
-        ctx.quadraticCurveTo(-h * w, side * h * 0.4, 0, 0); ctx.fill();
-      });
-    });
-    var rand = rng(808), knot = makeSprite([255, 222, 170]);
-    for (var i = 0; i < 260; i++) {                         // knotted equatorial ring
-      var t = rand() * TAU, m = 0.93 + 0.14 * rand(), s = h * (0.008 + 0.03 * rand() * rand());
-      ctx.globalAlpha = 0.25 + 0.6 * rand();
-      ctx.drawImage(knot, Math.cos(t) * h * 0.21 * m - s / 2, Math.sin(t) * h * 0.062 * m - s / 2, s, s);
-    }
-    ctx.restore(); ctx.globalAlpha = 1;
-    paintGlow(ctx, h, h * 0.2, [[0, "255,255,255,1"], [0.16, "214,238,255,0.8"], [0.45, "100,170,240,0.25"], [1, "90,90,190,0"]]);
-    ctx.globalCompositeOperation = "source-over";
+    canvas.getContext("2d").drawImage(paintHole(Math.round(Math.min(S, 640 * (perf || 1))), noise), 0, 0, S, S);
   }
 
   // ---- the same paint along the orbits ----
   var brushes = null;
   function makeBrushes() {
-    // gold, rose, violet, teal, starlight
-    return [[232, 178, 112], [192, 92, 112], [116, 88, 176], [72, 156, 168], [255, 244, 224]].map(makeSprite);
+    return [[190, 220, 255], [130, 165, 230], [255, 255, 255]].map(makeSprite);
   }
   function paintOrbits(state, farCtx, nearCtx) {
     brushes = brushes || makeBrushes();
-    var L = state.L;
-    [farCtx, nearCtx].forEach(function (c) { c.globalCompositeOperation = "lighter"; });
-    ["upper", "lower"].forEach(function (name, o) {
-      var orbit = state.orbits[name], rand = rng(4000 + o), N = 170, i, g;
-      for (i = 0; i < N; i++) {
-        var base = (i + rand()) / N * TAU, th = base + state.off[name];
-        var p = orbit.point(th, 1 + (rand() - 0.5) * 0.03, 0), q = orbit.point(th + 0.02, 1, 0);
-        var ctx = p.z > 0 ? farCtx : nearCtx, dim = p.z > 0 ? 0.55 : 1;
-        var w = L.u * p.s * (34 + 44 * rand()), col = Math.floor(base / TAU * 4 + o * 2 + rand()) % 4;
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(q.y - p.y, q.x - p.x));
-        ctx.globalAlpha = (0.08 + 0.2 * rand()) * dim;
-        ctx.drawImage(brushes[col], -w / 2, -w / 10, w, w / 5);
-        for (g = 0; g < 2; g++) {
-          var s = L.u * p.s * (1.5 + 3.5 * rand() * rand());
-          ctx.globalAlpha = (0.3 + 0.55 * rand()) * dim;
-          ctx.drawImage(brushes[g ? col : 4], (rand() - 0.5) * w, (rand() - 0.5) * w / 7, s, s);
-        }
-        ctx.restore();
-      }
-    });
-    [farCtx, nearCtx].forEach(function (c) { c.globalAlpha = 1; });
+    var L = state.L, orbit = state.orbits.upper, rand = rng(4000);
+    for (var i = 0; i < 420; i++) {                       // fine grains only, no painted clouds
+      var p = orbit.point((i + rand()) / 420 * TAU + state.off.upper, 1 + (rand() - 0.5) * 0.05, 0);
+      var ctx = p.z > 0 ? farCtx : nearCtx, d = L.u * p.s * (1.2 + 4 * rand() * rand() * rand());
+      ctx.globalAlpha = (0.15 + 0.5 * rand()) * (p.z > 0 ? 0.5 : 1);
+      ctx.drawImage(brushes[i % 3], p.x - d, p.y - d, d * 2, d * 2);
+    }
+    [farCtx, nearCtx].forEach(function (c) { c.globalCompositeOperation = "lighter"; c.globalAlpha = 1; });
   }
 
   function raysMarkup() {
@@ -866,16 +808,15 @@
     ".cc-root .cc-pstar svg { position: relative; }",
     ".cc-root .cc-label { text-shadow: 0 0 6px #05030c, 0 0 12px #05030c, 0 1px 2px #05030c; }",
     "@keyframes nova-turn { to { transform: rotate(-360deg); } }",
-    ".cc-root .cc-star__rays { display: none; }",
-    ".cc-root .cc-star__halo { transform: scale(3.6); background: radial-gradient(circle closest-side, rgba(110,170,235,.2), rgba(196,90,110,.11) 42%, rgba(90,70,150,.06) 66%, transparent); }",
-    ".cc-root .cc-star__corona { background: radial-gradient(circle closest-side, transparent 78%, rgba(255,200,140,.4) 91%, transparent); animation: nova-wave 10s cubic-bezier(.2,.6,.4,1) infinite; }",
-    ".cc-root .cc-star__corona--cool { background: radial-gradient(circle closest-side, transparent 80%, rgba(130,195,255,.4) 92%, transparent); opacity: 0; animation: nova-wave 10s cubic-bezier(.2,.6,.4,1) -5s infinite; }",
-    ".cc-root .cc-star__shell { animation: cc-spin 260s linear infinite; }",
-    ".cc-root .cc-star__surface { animation: nova-swell 11s ease-in-out infinite; }",
-    "@keyframes nova-swell { 50% { transform: scale(1.03) rotate(2.5deg); } }",
-    ".cc-root .cc-star__shade { background: radial-gradient(circle closest-side, rgba(255,255,255,.85), rgba(150,205,255,.35) 24%, transparent 62%); animation: nova-heart 3.2s ease-in-out infinite; }",
-    ".cc-tw { animation: cc-breathe 3.6s ease-in-out infinite; }",
-    ".cc-orrery { animation: cc-spin 48s linear infinite; }"
+    ".cc-root .cc-star__rays, .cc-root .cc-star__corona { display: none; }",
+    ".cc-root .cc-star__halo { transform: scale(3.6); background: radial-gradient(circle closest-side, rgba(80,135,225,.15), rgba(50,60,130,.07) 50%, transparent); }",
+    ".cc-root .cc-star__body, .cc-root .cc-star__surface { animation: none; }",
+    ".cc-root .cc-star__shell { animation: bh-flow 70s linear infinite; }",
+    "@keyframes bh-flow { from { transform: rotate(-9deg) scaleY(.15) rotate(0deg); } to { transform: rotate(-9deg) scaleY(.15) rotate(360deg); } }",
+    ".cc-root .cc-star__shade { background: radial-gradient(circle closest-side, transparent 76%, rgba(185,228,255,.45) 90%, transparent); animation: cc-breathe 6s ease-in-out infinite; }",
+    ".cc-root .cc-pstar__halo { display: none; }",
+    ".cc-root .cc-label { color: #fff; opacity: .92 !important; letter-spacing: .16em; }",
+    ".cc-tw { animation: cc-breathe 3.6s ease-in-out infinite; }"
   ].join("\n");
   function ensureStyles() {
     if (document.getElementById("cc-style")) return;
@@ -959,7 +900,7 @@
       var rand = rng(4242);
       var per = clamp(Math.round(L.W * L.H / 9000 * L.perf), 90, 220);
       var out = { upper: [], lower: [] };
-      ["upper", "lower"].forEach(function (name, oi) {
+      ["upper"].forEach(function (name, oi) {
         var centres = [];
         for (var c = 0; c < 4; c++) centres.push([rand() * TAU, 0.35 + rand() * 0.35, 0.5 + rand() * 0.6]);
         centres[0] = oi ? [rad(172), 0.7, 1.9] : [rad(160), 0.6, 1.0];
@@ -1067,13 +1008,13 @@
       state.orbits = { upper: makeOrbit(L.upper), lower: makeOrbit(L.lower) };
       // Fixed path samples used to map a drag position onto an orbit
       state.path = {};
-      ["upper", "lower"].forEach(function (name) {
+      ["upper"].forEach(function (name) {
         var P = [];
         for (var pi = 0; pi < 360; pi++) { var pth = pi / 360 * TAU, pp = state.orbits[name].point(pth); P.push({ x: pp.x, y: pp.y, th: pth }); }
         state.path[name] = P;
       });
       var mu = buildOrbitMarkup(state.orbits.upper, ORBIT_STYLE.upper, L.u, L);
-      var ml = buildOrbitMarkup(state.orbits.lower, ORBIT_STYLE.lower, L.u, L);
+      var ml = { glowFar: [], glowNear: [], far: [[], [], [], [], []], near: [[], [], [], [], []] };
 
       function layerMarkup(half, glowKey, idp) {
         var s = '<g fill="none" stroke-linecap="butt">';
@@ -1153,7 +1094,7 @@
         c.globalCompositeOperation = "lighter";
       });
       paintOrbits(state, farCtx, nearCtx);
-      ["upper", "lower"].forEach(function (name) {
+      ["upper"].forEach(function (name) {
         var orbit = state.orbits[name], list = state.dust[name];
         for (var k = 0; k < list.length; k++) {
           var d = list[k];
@@ -1265,7 +1206,7 @@
     }
         function pickOrbit(p) {
       var tol = Math.max(22, 30 * state.L.u), pick = null;
-      ["upper", "lower"].forEach(function (name) {
+      ["upper"].forEach(function (name) {
         var h = nearest(name, p.x, p.y);
         if (h && h.d < tol && (!pick || h.d < pick.d)) pick = { name: name, th: h.th, d: h.d };
       });
