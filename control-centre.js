@@ -355,12 +355,26 @@
     return "<defs>" + s + "</defs>";
   }
 
-  // The Constellations feature: a minimal badge
-  function constellationMarkup() {
-    var P = [[-34, 20], [-13, -4], [10, 7], [31, -23]], R = [3.2, 4, 3.4, 5.4];
-    var s = '<path d="M' + P.join("L") + '" fill="none" stroke="#e8f0ff" stroke-opacity=".75" stroke-width="1.5"/>';
-    P.forEach(function (p, k) { s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + R[k] + '" fill="#fff"/>'; });
-    return s;
+  // The Constellations feature: three points of the disk's own light, strung along the orbit.
+  // The trail and the glyph angle are fitted to the path in placeOrbit, so it stays part of the ring.
+  function constellationMarkup(id) {
+    var P = [[-22, 5], [-2, -5], [21, 2]];
+    return '<linearGradient id="' + id + '-tr" class="cc-trail-grad" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0" stop-color="#6f9fe0" stop-opacity="0"/><stop offset=".5" stop-color="#cfe2ff" stop-opacity=".62"/>' +
+        '<stop offset="1" stop-color="#6f9fe0" stop-opacity="0"/></linearGradient>' +
+      '<radialGradient id="' + id + '-fl"><stop offset="0" stop-color="#cfe4ff" stop-opacity=".34"/>' +
+        '<stop offset=".45" stop-color="#6f9fe0" stop-opacity=".11"/><stop offset="1" stop-color="#3a5cb0" stop-opacity="0"/></radialGradient>' +
+      '<path class="cc-trail" fill="none" stroke="url(#' + id + '-tr)" stroke-width="9" stroke-opacity=".22" stroke-linecap="round"/>' +
+      '<path class="cc-trail" fill="none" stroke="url(#' + id + '-tr)" stroke-width="1.2" stroke-linecap="round"/>' +
+      '<g class="cc-glyph">' +
+        '<ellipse class="cc-knot" rx="46" ry="19" fill="url(#' + id + '-fl)"/>' +
+        '<path d="M' + P.join("L") + '" fill="none" stroke="#bcd6fb" stroke-opacity=".68" stroke-width="1.1"/>' +
+        P.map(function (p, k) {
+          var r = [2.4, 3.7, 2][k];
+          return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + (r * 2.6) + '" fill="url(#' + id + '-fl)"/>' +
+            '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + r + '" fill="#e3efff"/>';
+        }).join("") +
+      '</g>';
   }
 
   function starMarkup(id, tint, feature) {
@@ -680,10 +694,236 @@
       ctx.beginPath(); ctx.arc(h, h, R, a, a + 0.1 + 0.7 * rand()); ctx.stroke();
     }
   }
-  function paintStarSurface(canvas, size, noise, perf, ring) {
-    var S = clamp(Math.round(size), 320, 900);
-    canvas.width = S; canvas.height = S;
-    canvas.getContext("2d").drawImage(paintHole(Math.round(Math.min(S, 760 * (perf || 1))), noise, ring.roll, ring.q), 0, 0, S, S);
+  // Black hole. The camera never moves, so bent light (Schwarzschild) is traced ONCE at full resolution
+  // into three small maps; each frame only flows gas through them. Units: event horizon radius = 1.
+  var BH_VS = "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
+  var BH_HEAD = [
+    "precision highp float;",
+    "uniform vec2 C; uniform float K, Q, ROLL;",
+    "float hash(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}",
+    // screen -> disk frame, y up
+    "vec2 diskFrame(){ vec2 d=vec2(gl_FragCoord.x-C.x, C.y-gl_FragCoord.y)/K; float c=cos(ROLL), s=sin(ROLL);",
+    " return vec2(d.x*c+d.y*s, d.x*s-d.y*c); }"].join("\n");
+
+  // PASS 0 / 1: where each ray meets the disk the 1st / 2nd time (radius, angle). PASS 2: lensed sky.
+  var BH_BAKE = BH_HEAD + [
+    "",
+    "uniform int PASS;",
+    "vec2 pack(float v){ v=clamp(v,0.,.99999)*255.; return vec2(floor(v)/255., fract(v)); }",
+    "float n(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);",
+    " return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),",
+    "  mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}",
+    "void main(){",
+    " vec2 sc=diskFrame(); float e=sqrt(1.-Q*Q);",
+    " vec3 p=vec3(sc.x, sc.y*e, sc.y*Q)-vec3(0.,-Q,e)*30., v=vec3(0.,-Q,e);",
+    " vec3 L=cross(p,v); float h2=dot(L,L); int hits=0; bool fell=false; vec4 found=vec4(0.);",
+    " for(int i=0;i<220;i++){",
+    "  float r=length(p); if(r<1.02){fell=true;break;} if(r>32.&&dot(p,v)>0.) break;",
+    "  float dt=max((r-.9)*.065,.035);",
+    "  vec3 o=p; v+=-1.5*h2*p/pow(r,5.)*dt; p+=v*dt;",
+    "  if(o.y*p.y<0.){ vec3 x=mix(o,p,o.y/(o.y-p.y)); float R=length(x.xz);",
+    "   if(R>2.25&&R<15.){ if(hits==PASS){ found=vec4(pack(R/16.), pack(atan(x.z,x.x)/6.2831853+.5)); break; } hits++; } }",
+    " }",
+    " if(PASS<2){ gl_FragColor=found; return; }",
+    " vec3 col=vec3(.0015,.0025,.007);",
+    " if(!fell){ vec3 w=normalize(v), g=w*170., id=floor(g); float k=hash(id);",
+    "  float star=step(.988,k)*smoothstep(.34,.04,length(fract(g)-.5))*(.25+.75*hash(id+3.));",
+    "  float neb=n(w*3.)*n(w*7.+4.)*n(w*17.+9.);",
+    "  col+=mix(vec3(.55,.68,.9),vec3(.92,.8,.68),hash(id+7.))*star*.75+vec3(.022,.032,.075)*neb; }",
+    " gl_FragColor=vec4(col,1.); }"].join("\n");
+
+  var BH_DRAW = BH_HEAD + [
+    "",
+    "uniform sampler2D HIT0, HIT1, SKY, NOISE; uniform vec2 RES; uniform float T, SPIN;",
+    "float unpack(vec2 v){ return v.x+v.y/255.; }",
+    "float radiusAt(sampler2D m, vec2 uv){ return unpack(texture2D(m,uv).rg)*16.; }",
+    // one crossing of the disk -> premultiplied colour and opacity
+    "vec4 gas(sampler2D map, vec2 uv){",
+    " vec4 g=texture2D(map,uv); float R=unpack(g.rg)*16.; if(R<2.25) return vec4(0.);",
+    " float phi=(unpack(g.ba)-.5)*6.2831853;",
+    // how fast the radius changes per pixel: fine detail fades out there instead of shimmering
+    " float ax=abs(radiusAt(map,uv+vec2(1./RES.x,0.))-R), bx=abs(radiusAt(map,uv-vec2(1./RES.x,0.))-R);",
+    " float ay=abs(radiusAt(map,uv+vec2(0.,1./RES.y))-R), by=abs(radiusAt(map,uv-vec2(0.,1./RES.y))-R);",
+    " float fw=max(min(ax,bx),min(ay,by));",
+    // two overlapping flow phases, so differential rotation never winds the gas into moire
+    " float a=phi-SPIN+2.2*log(R), w=1.5*pow(R,-1.5); vec4 m=vec4(0.);",
+    " for(int k=0;k<2;k++){",
+    "  float ph=fract(T/26.+float(k)*.5), wt=1.-abs(2.*ph-1.);",
+    "  float u=(a-w*(ph-.5)*26.)/6.2831853+float(k)*.37, o=float(k)*.53;",
+    "  m+=wt*vec4(texture2D(NOISE,vec2(u,R*.085+o)).r, texture2D(NOISE,vec2(u*2.,R*.31+o)).g,",
+    "             texture2D(NOISE,vec2(u*3.,R*.95+o)).b, texture2D(NOISE,vec2(u*2.+.3,R*.17-o)).g); }",
+    " m=(m-.5)*1.18+.5;",
+    " float fine=1.-smoothstep(.035,.16,fw), mid=1.-smoothstep(.14,.6,fw);",
+    " float n1=m.x, n2=mix(.5,m.y,mid), n3=mix(.5,m.z,fine);",
+    " float tex=smoothstep(.26,.78, n1*.46+n2*.34+n3*.20);",
+    " float edge=R+(n1-.5)*4.2+(n2-.5)*1.4;",
+    " float body=smoothstep(2.3,3.05,R)*(1.-smoothstep(6.2,13.2,edge));",
+    " float t=clamp((R-2.5)/8.5,0.,1.);",
+    " vec3 c=mix(vec3(1.30,1.45,1.62), vec3(.40,.70,1.18), smoothstep(0.,.17,t));",
+    " c=mix(c, vec3(.13,.22,.47), smoothstep(.14,.46,t));",
+    " c=mix(c, vec3(.17,.12,.17), smoothstep(.46,.78,t));",
+    " c=mix(c, vec3(.075,.07,.12), smoothstep(.75,1.,t));",
+    " float dop=clamp(pow(1.-cos(phi)*.40,2.6),.38,2.2);",     // the side turning toward us is brighter
+    " float lum=(.16+1.55*tex*tex)*(.55+.9*n3)*dop*(1.-.45*t);",
+    // cold dust lanes: they absorb rather than glow, which gives the disk its thickness
+    " float dust=smoothstep(.50,.70,m.w*.7+n3*.3)*smoothstep(3.6,5.6,R);",
+    " vec3 col=mix(c*lum, vec3(.010,.012,.026), dust*.82);",
+    " float alpha=body*clamp(.24+.78*tex+dust*.5+exp(-(R-2.8)*.8)*.35,0.,.96);",
+    " alpha*=1.-smoothstep(.22,.75,fw);",                   // sub-pixel images blend into the ring, no dotting
+    " return vec4(col*alpha, alpha); }",
+    "void main(){",
+    " vec2 uv=gl_FragCoord.xy/RES, sc=diskFrame(); float b=length(sc), px=1./K;",
+    " float ang=atan(sc.y,sc.x), up=clamp(.5+.5*sc.y/max(b,.001),0.,1.), pulse=1.+.045*sin(T*.7);",
+    " float shadow=1.-smoothstep(2.598-px,2.598+px,b);",
+    " vec3 col=texture2D(SKY,uv).rgb;",
+    // lensed glow hugging the shadow
+    " col+=(1.-shadow)*(vec3(.16,.38,.86)*exp(-max(b-2.6,0.)*2.3)*.42+vec3(.05,.09,.24)*exp(-max(b-2.6,0.)*.55)*.30)*mix(.6,1.1,up);",
+    // ── inside the shadow: a sphere with depth, not a flat hole
+    " if(shadow>0.){ float q=b/2.598, a=ang/6.2831853, lg=log(q+.06);",
+    "  float n1=texture2D(NOISE,vec2(a*2.+lg*.55-T*.006, q*.55+T*.011)).r;",
+    "  float n2=texture2D(NOISE,vec2(a*3.+lg*1.1-T*.011, q*1.5+T*.021)).g;",
+    "  float n3=texture2D(NOISE,vec2(a*2.-lg*.8+T*.004+.4, q*.9+n1*.35+T*.007)).r;",
+    "  float wisp=smoothstep(.34,.80,n1*.62+n2*.38);",          // matter spiralling in, barely lit
+    "  float swirl=smoothstep(.45,.78,n3);",
+    "  float depth=smoothstep(-.05,1.,q);",
+    "  vec3 tint=mix(vec3(.105,.060,.085), vec3(.040,.095,.230), smoothstep(.15,.85,up));",
+    "  vec3 core=vec3(.0028,.0050,.0130)+tint*wisp*(.16+.95*depth*depth);",
+    "  core+=vec3(.026,.038,.090)*swirl*(.35+.65*depth)*(1.-.5*wisp);",
+    "  vec2 lp=sc/2.598-vec2(-.34,.36);",                        // soft off-centre light gives it volume
+    "  core+=vec3(.016,.031,.072)*exp(-dot(lp,lp)*3.2)*(.55+.9*n2);",
+    "  core+=vec3(.010,.022,.058)*pow(q,3.)+vec3(.07,.17,.40)*pow(q,14.)*mix(.35,1.,up);",
+    "  float lit=smoothstep(-.15,.85,sc.y/max(b,.001)+.22*sc.x/max(b,.001));",
+    "  core+=vec3(.55,.70,.98)*exp(-pow((q-.79)/max(.0055,px*.4),2.))*lit*.55*pulse;",   // inner lensed image
+    "  core+=vec3(.30,.48,.90)*exp(-pow((q-.79)/.05,2.))*lit*.08;",
+    "  core+=vec3(.24,.40,.80)*exp(-pow((q-.925)/.011,2.))*(.10+.20*n2);",
+    "  col=mix(col,core,shadow); }",
+    // photon ring, slightly uneven like real lensed gas
+    " float knots=.78+.44*texture2D(NOISE,vec2(ang/6.2831853*3.-T*.014,.21)).g;",
+    " col+=vec3(.78,.90,1.08)*exp(-pow((b-2.64)/max(.040,px),2.))*mix(.30,1.05,up)*knots*pulse;",
+    " col+=vec3(.20,.46,.95)*exp(-pow((b-2.72)/.17,2.))*mix(.18,.48,up)*pulse;",
+    " vec4 back=gas(HIT1,uv), front=gas(HIT0,uv);",
+    " col=col*(1.-back.a)+back.rgb*.85; col=col*(1.-front.a)+front.rgb;",
+    " col=1.-exp(-col*1.22); col=pow(col,vec3(1.04));",
+    " col*=1.-.30*smoothstep(.45,1.15,length((uv-.5)*vec2(1.25,1.)));",
+    " col+=(hash(vec3(gl_FragCoord.xy,1.))-.5)/255.;",          // static dither: no banding, no sparkle
+    " gl_FragColor=vec4(col,1.); }"].join("\n");
+
+  // Seamless value-noise tile, three octaves-sets in R, G, B
+  function bhNoise() {
+    var S = 256, d = new Uint8Array(S * S * 4), rand = rng(1931);
+    [6, 8, 9].forEach(function (base, ch) {
+      var acc = new Float32Array(S * S), amp = 0.55, total = 0;
+      for (var o = 0; o < 4; o++, amp *= 0.55) {
+        var n = base << o, g = new Float32Array(n * n), i, x, y;
+        total += amp;
+        for (i = 0; i < n * n; i++) g[i] = rand();
+        for (y = 0; y < S; y++) {
+          var fy = y / S * n, y0 = fy | 0, ty = fy - y0, y1 = (y0 + 1) % n;
+          ty = ty * ty * (3 - 2 * ty);
+          for (x = 0; x < S; x++) {
+            var fx = x / S * n, x0 = fx | 0, tx = fx - x0, x1 = (x0 + 1) % n;
+            tx = tx * tx * (3 - 2 * tx);
+            acc[y * S + x] += amp * lerp(lerp(g[y0 * n + x0], g[y0 * n + x1], tx), lerp(g[y1 * n + x0], g[y1 * n + x1], tx), ty);
+          }
+        }
+      }
+      for (var k = 0; k < S * S; k++) d[k * 4 + ch] = acc[k] / total * 255;
+    });
+    return d;
+  }
+
+  function paintStarSurface(canvas, size, noise, perf, L) {
+    var ring = L.upper;
+    cancelAnimationFrame(canvas._raf);
+    var gl = canvas.getContext("webgl", { alpha: false, antialias: false });
+    if (!gl || !gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT).precision) {   // still image fallback
+      var S = clamp(Math.round(size), 320, 900); canvas.width = canvas.height = S;
+      var c2 = canvas.getContext("2d");
+      if (c2) c2.drawImage(paintHole(S, noise, ring.roll, ring.q), 0, 0, S, S);
+      return;
+    }
+    // cover the whole screen, centred on the hole
+    canvas.style.cssText = "position:absolute;max-width:none;pointer-events:none;width:" + L.W + "px;height:" + L.H +
+      "px;left:calc(var(--cc-d) / 2 - " + L.cx + "px);top:calc(var(--cc-d) / 2 - " + L.cy + "px)";
+    // native resolution up to a fixed pixel budget
+    var scale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((perf < 1 ? 1500000 : 2600000) / (L.W * L.H)));
+    var w = Math.round(L.W * scale), h = Math.round(L.H * scale);
+    canvas.width = w; canvas.height = h;
+
+    function program(fs) {
+      var prog = gl.createProgram();
+      [[gl.VERTEX_SHADER, BH_VS], [gl.FRAGMENT_SHADER, fs]].forEach(function (p) {
+        var sh = gl.createShader(p[0]); gl.shaderSource(sh, p[1]); gl.compileShader(sh); gl.attachShader(prog, sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) console.warn(gl.getShaderInfoLog(sh));
+      });
+      gl.bindAttribLocation(prog, 0, "a");
+      gl.linkProgram(prog);
+      return prog;
+    }
+    function texture(unit, tw, th, data, filter, wrap) {
+      var t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, tw, th, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      return t;
+    }
+    function uniforms(prog, names) {
+      var U = {};
+      names.split(" ").forEach(function (k) { U[k] = gl.getUniformLocation(prog, k); });
+      gl.useProgram(prog);
+      gl.uniform2f(U.C, L.cx * scale, h - L.cy * scale);
+      gl.uniform1f(U.K, ring.Rx / 5.7 * scale);      // the icon's ring sits 5.7 horizon radii out
+      gl.uniform1f(U.Q, ring.q); gl.uniform1f(U.ROLL, ring.roll);
+      return U;
+    }
+
+    if (canvas._free) canvas._free();
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.viewport(0, 0, w, h);
+
+    var maps = [0, 1, 2].map(function (i) { return texture(i, w, h, null, gl.NEAREST, gl.CLAMP_TO_EDGE); });
+    var bake = program(BH_BAKE), BU = uniforms(bake, "C K Q ROLL PASS"), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    maps.forEach(function (t, i) {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      gl.uniform1i(BU.PASS, i);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb); gl.deleteProgram(bake);
+
+    var tile = texture(3, 256, 256, bhNoise(), gl.LINEAR, gl.REPEAT);
+    var draw = program(BH_DRAW), U = uniforms(draw, "C K Q ROLL HIT0 HIT1 SKY NOISE RES T SPIN");
+    gl.uniform1i(U.HIT0, 0); gl.uniform1i(U.HIT1, 1); gl.uniform1i(U.SKY, 2); gl.uniform1i(U.NOISE, 3);
+    gl.uniform2f(U.RES, w, h);
+    canvas._free = function () {
+      maps.concat(tile).forEach(function (t) { gl.deleteTexture(t); });
+      gl.deleteProgram(draw);
+    };
+    if (!canvas._restore) {
+      canvas.addEventListener("webglcontextlost", function (e) { e.preventDefault(); cancelAnimationFrame(canvas._raf); });
+      canvas.addEventListener("webglcontextrestored", function () { canvas._free = null; canvas._restore(); });
+    }
+    canvas._restore = function () { paintStarSurface(canvas, size, noise, perf, L); };
+
+    var last = 0, seen = null, attached = false;
+    function frame(now) {
+      if (canvas.isConnected) attached = true; else if (attached) return;
+      canvas._raf = requestAnimationFrame(frame);
+      if (document.hidden || now - last < 32) return;
+      var spin = +canvas.dataset.spin || 0;
+      var still = canvas.closest(".cc-reduced, .cc-paused");
+      if (still && seen === spin) return;
+      last = now; seen = spin;
+      gl.uniform1f(U.T, still ? 0 : (now / 1000) % 2600); gl.uniform1f(U.SPIN, spin);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    canvas._raf = requestAnimationFrame(frame);
   }
 
   // ---- the same paint along the orbits ----
@@ -818,7 +1058,12 @@
     ".cc-root .cc-stars-far { z-index: 1; }",
     ".cc-root .cc-ui { z-index: 2; }",
     ".cc-root .cc-pstar svg { filter: drop-shadow(0 0 3px #000) drop-shadow(0 0 8px #000); }",
-    ".cc-root .cc-label { color: #fff; opacity: .9 !important; letter-spacing: .16em; }"
+    ".cc-root .cc-label { color: #dbe8ff; opacity: .48 !important; font-weight: 300; letter-spacing: .24em; }",
+    ".cc-root .cc-star__shell, .cc-root .cc-star__shade { display: none; }",
+    ".cc-root .cc-pstar svg { overflow: visible; filter: drop-shadow(0 0 2px rgba(2,6,20,.95)) drop-shadow(0 0 7px rgba(2,6,20,.7)); }",
+    ".cc-root .cc-label { color: #a9bfe2; opacity: .42 !important; font-size: 11px; letter-spacing: .34em; }",
+    ".cc-root .cc-star .cc-star__body > canvas { animation: none; }",
+    ".cc-knot { animation: cc-breathe 7s ease-in-out infinite; }"
   ].join("\n");
   function ensureStyles() {
     if (document.getElementById("cc-style")) return;
@@ -1052,7 +1297,8 @@
           (-px / 2).toFixed(2) + "px 0 0 " + (-px / 2).toFixed(2) + "px";
         el.innerHTML = (def.feature ? '<span class="cc-pstar__halo"></span>' : "") + '<svg viewBox="' + (-half) + " " + (-half) + " " + (2 * half) + " " + (2 * half) + '" focusable="false">' +
           defsMarkup(id, W, H, L.u) + starMarkup(id, def.tint, !!def.feature) + "</svg>";
-        return { def: def, el: el, ref: ref, bg: -1, tf: "", op: "" };
+        return { def: def, el: el, ref: ref, bg: -1, tf: "", op: "",
+          trail: el.querySelectorAll(".cc-trail"), grad: el.querySelector(".cc-trail-grad"), glyph: el.querySelector(".cc-glyph") };
       });
       state.stars.forEach(function (s) { state.byOrbit[s.def.orbit].push(s); });
       // Central star
@@ -1060,7 +1306,7 @@
       exitBtn.style.transform = starEl.style.transform;
       var surfPx = Math.round(Math.min(900, L.r * 2 * 4 * dpr));
       if (Math.abs(surfPx - state.surfaceSize) > 24 || !state.surfaceSize) {
-        paintStarSurface(surface, surfPx, noise, state.perf, L.upper);
+        paintStarSurface(surface, surfPx, noise, state.perf, L);
         paintStarShell(shell, surfPx, noise, state.perf);
         state.surfaceSize = surfPx;
       }
@@ -1117,7 +1363,7 @@
         // Stars sit at (fixed angle + their orbit's drag offset); depth container follows the stored depth
     function placeStars() { placeOrbit("upper"); placeOrbit("lower"); }
     function placeOrbit(name) {
-      if (name === "upper") shell.style.setProperty("--spin", (-state.off.upper) + "rad");   // gas turns with the drag
+      if (name === "upper") surface.dataset.spin = state.off.upper;   // gas and hot spot follow the drag
       var L = state.L;
       if (!L || !state.lut) return;
       var T = state.lut[name], list = state.byOrbit[name], off = state.off[name], N = LUT_N, fp = null;
@@ -1134,7 +1380,7 @@
         var oa = bg ? T.of : T.on;
         var tf = "translate3d(" + x.toFixed(2) + "px," + y.toFixed(2) + "px,0) scale(" + (sc / s.ref).toFixed(4) + ")";
         var op = lerp(oa[i0], oa[i1], t).toFixed(3);
-        if (tf !== s.tf) { s.el.style.transform = tf; s.tf = tf; }
+        if (tf !== s.tf) { s.el.style.transform = tf; s.tf = tf; if (s.glyph) fitToPath(s, T, i0, x, y, sc); }
         if (op !== s.op) { s.el.style.opacity = op; s.op = op; }
                         s.hx = x; s.hy = y; s.hr = def.feature ? Math.max(22 * sc, 28) : 15 * sc;   // live hit area for starting an orbit drag on a star
         if (def.feature) fp = { x: x, y: y, sc: sc, n: lerp(T.n[i0], T.n[i1], t) };
@@ -1150,6 +1396,22 @@
         var lo = (0.32 + 0.26 * fp.n).toFixed(3);
         if (lo !== state.lo) { label.style.opacity = lo; state.lo = lo; }
       }
+    }
+    // Lay the icon's light trail along the real orbit and lean the glyph with its tangent
+    function fitToPath(s, T, i0, x, y, sc) {
+      var d = "", pts = [], j, k;
+      for (j = -30; j <= 30; j += 3) {
+        k = (i0 + j + LUT_N) % LUT_N;
+        pts.push([((T.x[k] - x) / sc).toFixed(1), ((T.y[k] - y) / sc).toFixed(1)]);
+      }
+      d = "M" + pts.join("L");
+      for (j = 0; j < s.trail.length; j++) s.trail[j].setAttribute("d", d);
+      var a = pts[0], b = pts[pts.length - 1];
+      s.grad.setAttribute("x1", a[0]); s.grad.setAttribute("y1", a[1]);
+      s.grad.setAttribute("x2", b[0]); s.grad.setAttribute("y2", b[1]);
+      var deg = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+      if (deg > 90) deg -= 180; else if (deg < -90) deg += 180;
+      s.glyph.setAttribute("transform", "rotate(" + deg.toFixed(1) + ")");
     }
     // Animated particles only: drifting motes and twinkles on one shared canvas
     function render(t) {
