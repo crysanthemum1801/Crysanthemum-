@@ -298,53 +298,152 @@ window.ChrCon = (function () {
     draft.members.forEach((m, i) => m.t = i / (draft.members.length - 1));
   }
 
-  function shell(title) {
-    root.replaceChildren();
-    const card = $el("div", "modal-card");
-    const x = btn("×", leave, "modal-close"); x.setAttribute("aria-label", "Close");
-    card.append(x, $el("h2", "modal-title", title));
-    root.append($el("div", "modal-backdrop"), card);
-    return card;
-  }
   const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
   const count_ = (n) => (WORDS[n] || n) + (n === 1 ? " star" : " stars");
-  const starName = (sid) => { const s = stars.find(x => x.id === sid); return s ? s.title || String(s.memory || "").slice(0, 28) : ""; };
+  const starOf = (sid) => stars.find(x => x.id === sid);
+  const label = (s) => s.title || String(s.memory || "").slice(0, 40) || "unnamed star";
   const nameFor = (sid) => (Object.values(items).find(o => o.members.some(m => m.starId === sid)) || {}).name || "";
-  function list() {
+  const day = (v) => { const d = v && new Date(v.toMillis ? v.toMillis() : v); return d && !isNaN(d) ? d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : ""; };
+  let cur = null, menuOpen = false;
+
+  function sigil(it) {                                   // the constellation's own shape, in miniature
+    const c = curve(it.path), ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 40 40"); svg.setAttribute("class", "con-sigil"); svg.setAttribute("aria-hidden", "true");
+    if (!c.pts.length) return svg;
+    const xs = c.pts.map(p => p[0]), ys = c.pts.map(p => p[1]);
+    const k = 30 / Math.max(1, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    const P = (p) => [20 + (p[0] - c.ax) * k, 20 + (p[1] - c.ay) * k];
+    const node = (tag, attrs) => { const e = document.createElementNS(ns, tag); for (const n in attrs) e.setAttribute(n, attrs[n]); svg.append(e); };
+    node("polyline", { points: c.pts.map(p => P(p).join()).join(" ") });
+    it.members.forEach(m => { const q = P(at(c, m.t)); node("circle", { cx: q[0], cy: q[1], r: 1.7 }); });
+    return svg;
+  }
+  const clearViews = () => root.querySelectorAll(".modal-media").forEach(m => ChrMedia.clearView(m));
+
+  function shell(title, back) {
+    clearViews(); root.replaceChildren();
+    const card = $el("div", "modal-card"), top = $el("div", "con-top"), body = $el("div", "con-body");
+    if (back) top.append(btn("‹ " + back[0], back[1], "con-link con-back"));
+    top.append($el("span", "con-gap"));
+    const x = btn("×", leave, "con-link con-x"); x.setAttribute("aria-label", "Close"); top.append(x);
+    card.append(top, $el("h2", "con-title", title), body);
+    root.append($el("div", "modal-backdrop"), card);
+    card.top = top; card.body = body;
+    return card;
+  }
+  function menu(card, groups) {
+    const b = btn("manage", () => { menuOpen = !menuOpen; m.hidden = !menuOpen; b.setAttribute("aria-expanded", menuOpen); });
+    const m = $el("div", "con-menu"); m.hidden = true; menuOpen = false; b.setAttribute("aria-expanded", "false");
+    groups.forEach(g => { const d = $el("div"); g.forEach(([t, fn, cls]) => d.append(btn(t, fn, "con-link " + (cls || "")))); m.append(d); });
+    card.top.insertBefore(b, card.top.lastChild); card.append(m);
+  }
+  const home = () => { cur = null; delete root.dataset.view; list(); };
+  const show = (id) => { cur = id; delete root.dataset.view; list(); };
+
+  function row(title, meta, fn, mark) {
+    const r = btn("", fn, "con-row"), t = $el("span", "con-text");
+    t.append($el("span", "con-name", title)); if (meta) t.append($el("span", "con-meta", meta));
+    r.append(mark || $el("span", "con-dot"), t);
+    return r;
+  }
+
+  function list() {                                      // renders the catalogue, or the open record
     if (root.dataset.view === "edit") return;
     const adding = root.dataset.add;
-    const card = shell(adding ? "Add to a constellation" : "The constellations");
+    if (cur && items[cur] && !adding) return detail(cur);
+    cur = null;
+    const card = shell(adding ? "Add to a constellation" : "Constellations");
     const all = Object.entries(items).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
-    card.append($el("p", "con-note", !loaded ? "reading the sky…" : adding ? "choose where this star belongs" : all.length ? "an archive of the shapes you have named" : "nothing has been named yet"));
-    all.forEach(([id, it], k) => {
-      const entry = $el("article", "con-entry"); entry.style.animationDelay = Math.min(k, 8) * 60 + "ms";
-      const head = btn("", () => {
-        if (adding) return add(id, adding);
-        const open = entry.classList.toggle("open"); head.setAttribute("aria-expanded", open);
-      }, "con-head");
-      head.append($el("span", "con-name", it.name), $el("span", "con-meta", count_(it.members.length)));
-      if (it.description) head.append($el("span", "con-desc", it.description));
-      entry.append(head);
-      if (!adding) {
-        head.setAttribute("aria-expanded", "false");
-        const more = $el("div", "con-more"), inner = $el("div");
-        inner.append($el("p", "con-members", it.members.map(m => starName(m.starId)).filter(Boolean).join(",  ")),
-          btn("reshape", () => edit(id)), btn("release", async () => {
-            if (!confirm("delete " + it.name + "? its stars return home.")) return;
-            try { await write((next) => delete next[id]); } catch (_) { alert("couldn't delete. try again."); }
-          }));
-        more.append(inner); entry.append(more);
-      }
-      card.append(entry);
+    if (!adding) menu(card, [[["new constellation", () => edit(null)]]]);
+    card.body.append($el("p", "con-note", !loaded ? "reading the sky…" : adding ? "choose where this star belongs" : all.length ? all.length + (all.length === 1 ? " record" : " records") + " in the archive" : "nothing has been named yet"));
+    all.forEach(([id, it]) => card.body.append(row(it.name, [count_(it.members.length), day(it.createdAt)].filter(Boolean).join(", "),
+      () => adding ? add(id, adding) : show(id), sigil(it))));
+    if (adding || (loaded && !all.length)) card.body.append(btn("begin a new constellation", () => edit(null)));
+  }
+
+  function detail(id) {
+    const it = items[id], card = shell(it.name, ["catalogue", home]);
+    menu(card, [
+      [["rename or describe", () => rename(id)], ["reshape connections", () => edit(id)]],
+      [["add stars", () => adder(id)], ["remove stars", () => remover(id)]],
+      [["new constellation", () => edit(null)], ["delete constellation", () => erase(id), "con-danger"]]
+    ]);
+    if (it.description) card.body.append($el("p", "con-desc", it.description));
+    card.body.append($el("p", "con-note", [count_(it.members.length), day(it.createdAt) && "named " + day(it.createdAt)].filter(Boolean).join(", ")));
+    [...it.members].sort((a, b) => a.t - b.t).forEach(m => {
+      const s = starOf(m.starId);
+      if (!s) return;
+      const more = $el("div", "con-view");
+      const r = row(label(s), day(s.createdAt), () => {
+        if (api.viewStar) return api.viewStar(s);        // the app's own star viewer, when wired
+        const was = more.hasChildNodes(); clearViews(); card.body.querySelectorAll(".con-view").forEach(v => v.replaceChildren());
+        if (was) return;
+        const media = $el("div", "modal-media"); more.append($el("p", "modal-memory", s.memory), media);
+        ChrMedia.renderInto(media, s.media);
+      });
+      card.body.append(r, more);
     });
-    card.append(btn(adding ? "begin a new constellation" : "name a new constellation", () => edit(null), "con-link con-new"));
+  }
+
+  function form(title, id) {
+    root.dataset.view = "edit";
+    return shell(title, ["back", () => id ? show(id) : home()]);
+  }
+  function rename(id) {
+    const it = items[id], card = form("Rename", id), name = $el("input"), desc = $el("textarea");
+    name.maxLength = 60; desc.maxLength = 500; name.value = it.name; desc.value = it.description || ""; desc.placeholder = "description (optional)";
+    const ok = btn("save", async () => {
+      if (!name.value.trim()) return alert("a name is needed.");
+      ok.disabled = true;
+      try {
+        await write((next) => {
+          if (!next[id] || next[id].rev !== it.rev) throw fail("changed elsewhere. open it again.");
+          next[id] = { ...next[id], name: name.value.trim(), description: desc.value.trim(), rev: it.rev + 1, updatedAt: Date.now() };
+        });
+        show(id);
+      } catch (e) { ok.disabled = false; alert(e.say || "couldn't save. try again."); }
+    });
+    card.body.append(name, desc, ok);
+  }
+  function adder(id) {
+    const card = form("Add stars", id), taken = new Set(Object.values(items).flatMap(o => o.members.map(m => m.starId)));
+    const free_ = stars.filter(s => s.hx !== undefined && !taken.has(s.id));
+    card.body.append($el("p", "con-note", free_.length ? "touch a star to add it to the end of the line" : "every star already belongs somewhere"));
+    free_.forEach(s => card.body.append(row(label(s), day(s.createdAt), async () => { if (await add(id, s.id, true)) adder(id); })));
+  }
+  function remover(id) {
+    const it = items[id], card = form("Remove stars", id);
+    card.body.append($el("p", "con-note", it.members.length > 2 ? "a removed star returns home. it is not deleted." : "a constellation keeps at least two stars. delete it instead."));
+    it.members.forEach(m => {
+      const s = starOf(m.starId);
+      const r = row(s ? label(s) : "missing star", "remove", async () => {
+        if (!confirm("remove this star from " + it.name + "?")) return;
+        try {
+          await write((next) => {
+            const n = next[id];
+            if (!n || n.members.length <= 2) throw fail("a constellation keeps at least two stars.");
+            next[id] = { ...n, members: n.members.filter(q => q.starId !== m.starId), rev: n.rev + 1, updatedAt: Date.now() };
+          });
+          items[id] = { ...items[id], members: items[id].members.filter(q => q.starId !== m.starId) };
+          remover(id);
+        } catch (e) { alert(e.say || "couldn't remove it. try again."); }
+      });
+      r.disabled = it.members.length <= 2;
+      card.body.append(r);
+    });
+  }
+  async function erase(id) {
+    if (!confirm("delete " + items[id].name + "? its stars return home.")) return;
+    try { await write((next) => delete next[id]); delete items[id]; cache.delete(id); home(); }
+    catch (_) { alert("couldn't delete. try again."); }
   }
 
   // Appends a star as the last member and spaces everyone evenly along the path, lengthening it only if too short.
   let adding_ = false;
-  async function add(id, sid) {
+  async function add(id, sid, stay) {
     if (adding_) return;
     adding_ = true;
+    let ok = false, done = null;
     try {
       await write((next) => {
         const it = next[id];
@@ -360,18 +459,19 @@ window.ChrCon = (function () {
           if (pts.some(q => dist(q, [bin.x, bin.y]) < BIN_HOLE + 20) || Object.entries(next).some(([k, o]) => k !== id && curve(o.path).pts.some(q => pts.some(r => dist(q, r) < 80))))
             throw fail("there isn't room at the end of this path. reshape it first.");
         }
-        next[id] = { ...it, path, members: ids.map((s, i) => ({ starId: s, t: i / (ids.length - 1) })), rev: it.rev + 1, updatedAt: Date.now() };
+        next[id] = done = { ...it, path, members: ids.map((s, i) => ({ starId: s, t: i / (ids.length - 1) })), rev: it.rev + 1, updatedAt: Date.now() };
       });
-      leave();
+      ok = true;
+      if (stay) { items[id] = done; cache.delete(id); } else leave();
     } catch (e) { alert(e.say || "couldn't add the star. try again."); }
     adding_ = false;
+    return ok;
   }
 
   function edit(id) {
     const it = items[id] || {}, picked = (it.members || []).map(m => m.starId);
     if (!id && root.dataset.add) picked.push(root.dataset.add);
-    root.dataset.view = "edit";
-    const card = shell(id ? "Reshape" : "A new constellation"), form = $el("div", "field-group");
+    const card = form(id ? "Reshape" : "A new constellation", id), fields = $el("div", "field-group");
     const name = $el("input"), desc = $el("textarea"), find = $el("input"), count = $el("p", "modal-date"), box = $el("div", "con-stars");
     name.maxLength = 60; desc.maxLength = 500; name.placeholder = "name"; desc.placeholder = "description (optional)"; find.placeholder = "search stars";
     name.value = it.name || ""; desc.value = it.description || "";
@@ -396,8 +496,8 @@ window.ChrCon = (function () {
       rows.forEach(r => { const i = picked.indexOf(r.id); r.pick.textContent = r.label; r.pick.dataset.n = i < 0 ? "·" : i + 1; r.pick.setAttribute("aria-pressed", i >= 0); });
     }
     find.addEventListener("input", () => rows.forEach(r => r.hidden = !r.label.toLowerCase().includes(find.value.toLowerCase())));
-    form.append(name, desc, find);
-    card.append(form, count, box, btn("shape it in the sky", () => {
+    fields.append(name, desc, find);
+    card.body.append(fields, count, box, btn("shape it in the sky", () => {
       const ids = picked.filter(p => rows.some(r => r.id === p));
       if (!name.value.trim() || ids.length < 2) return alert("add a name and at least two stars.");
       draft = { id: id || "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), rev: it.rev || 0, createdAt: it.createdAt,
@@ -405,20 +505,22 @@ window.ChrCon = (function () {
         members: ids.map((s, i) => ({ starId: s, t: i / (ids.length - 1) })) };
       if ((it.members || []).map(m => m.starId).join() === ids.join()) draft.members = it.members.map(m => ({ ...m }));
       draw();
-    }), btn("back", () => { ChrMedia.clearView(box); delete root.dataset.view; list(); }));
+    }));
     paint();
   }
   function open(sid) {
     if (root) return;
+    cur = null;
     if (controlCentre) controlCentre.pause();
     history.pushState({ con: 1 }, "");
     root = $el("div", "modal con-modal"); if (typeof sid === "string") root.dataset.add = sid; document.body.appendChild(root); list();
   }
   function close() {
     if (!root) return;
-    ChrMedia.clearView(root.querySelector(".con-stars"));
+    clearViews();
     root.remove(); root = null;
     if (controlCentre) controlCentre.resume();
   }
-  return { frame, blocks, open, tap, nameFor, addStar: (sid) => open(sid), get editing() { return !!draft; } };
+  const api = { frame, blocks, open, tap, nameFor, viewStar: null, addStar: (sid) => open(sid), get editing() { return !!draft; } };
+  return api;
 })();
