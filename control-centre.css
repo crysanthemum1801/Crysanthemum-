@@ -1,28 +1,41 @@
-#binary-link-btn { display: none !important; }
-.con-modal { z-index: 150; }
-.con-modal .modal-card { max-height: 86vh; overflow-y: auto; text-align: center; }
-.con-note, .con-meta, .con-desc, .con-members { font-style: italic; opacity: .6; }
-.con-link, .con-head, .con-pick { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
-.con-link { min-height: 44px; padding: .4rem .8rem; letter-spacing: .06em; opacity: .75; transition: opacity .3s, text-shadow .3s; }
-.con-link:hover, .con-link:focus-visible { opacity: 1; text-shadow: 0 0 10px var(--accent-bright); }
-.con-new { margin-top: 1.4rem; }
-.con-entry { padding: .6rem 0; background: linear-gradient(90deg, transparent, var(--border), transparent) bottom / 100% 1px no-repeat; animation: con-in .7s ease both; }
-.con-head { display: flex; flex-direction: column; align-items: center; gap: .25rem; width: 100%; padding: .7rem 0; }
-.con-name { font-size: 1.35rem; letter-spacing: .08em; transition: text-shadow .4s; }
-.con-head:hover .con-name, .con-head:focus-visible .con-name, .open .con-name { text-shadow: 0 0 14px var(--accent-bright); }
-.con-meta { font-size: .8rem; }
-.con-more { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .4s, visibility .4s; }
-.con-more > div { overflow: hidden; }
-.open .con-more { grid-template-rows: 1fr; visibility: visible; }
-.con-stars { text-align: left; }
-.con-star { display: flex; flex-wrap: wrap; align-items: center; }
-.con-star[hidden] { display: none; }
-.con-star > div { width: 100%; }
-.con-pick { flex: 1; min-height: 44px; text-align: left; opacity: .6; transition: opacity .3s, text-shadow .3s; }
-.con-pick::before { content: attr(data-n); display: inline-block; width: 2.2rem; text-align: center; color: var(--accent-bright); }
-.con-pick[aria-pressed="true"] { opacity: 1; text-shadow: 0 0 10px var(--accent-bright); }
-.con-bar .con-link { display: inline-block; }
-.con-bar .modal-date { margin: 0 0 0.2rem; }
-.con-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; text-align: center; background: var(--modal-bg); padding: 0.6rem 0.6rem max(0.6rem, env(safe-area-inset-bottom)); }
-@keyframes con-in { from { opacity: 0; transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .con-entry { animation: none; } .con-more { transition: none; } }
+/* Control Centre. :where() has no specificity, so rules for #control-centre in your main stylesheet still win. */
+:where(#control-centre) { position: fixed; inset: 0; z-index: 100; }
+:where(#control-centre.cc-idle) { visibility: hidden; pointer-events: none; }
+:where(#control-centre:not(.cc-in)) { opacity: 0; pointer-events: none; }
+
+.cc-root { position: absolute; inset: 0; overflow: hidden; background: #05060f; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cc-root.cc-dragging { cursor: grabbing !important; }
+.cc-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+
+/* central star: a zero-size anchor that the script moves to the centre */
+.cc-star { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.cc-star > *, .cc-star__body > * { position: absolute; display: block; border-radius: 50%; }
+.cc-star__halo, .cc-star__corona, .cc-star__body, .cc-star__rays { left: calc(var(--cc-d) / -2); top: calc(var(--cc-d) / -2); width: var(--cc-d); height: var(--cc-d); }
+.cc-star__halo { transform: scale(2.6); background: radial-gradient(circle, rgba(196,165,116,.22), rgba(106,90,156,.08) 40%, transparent 70%); }
+.cc-star__corona { transform: scale(1.6); background: radial-gradient(circle, transparent 28%, rgba(255,233,190,.14) 38%, transparent 70%); animation: cc-breathe 9s ease-in-out infinite; }
+.cc-star__corona--cool { transform: scale(2); background: radial-gradient(circle, transparent 25%, rgba(140,150,230,.1) 45%, transparent 70%); animation-duration: 14s; }
+.cc-star__body > * { left: 0; top: 0; width: 100%; height: 100%; }
+.cc-star__shell { animation: cc-spin 160s linear infinite; }
+.cc-star__surface { animation: cc-spin 220s linear infinite reverse; }
+.cc-star__shade { background: radial-gradient(circle closest-side, rgba(255,247,230,.3), transparent 45%); }
+.cc-star__rays { overflow: visible; transform: scale(1.7); opacity: .7; }
+
+/* orbiting stars */
+.cc-pstar { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
+.cc-pstar svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.cc-pstar__halo { position: absolute; inset: -40%; border-radius: 50%; background: radial-gradient(circle, rgba(255,233,190,.2), transparent 65%); animation: cc-breathe 6s ease-in-out infinite; }
+
+/* label and tap targets */
+.cc-ui { position: absolute; inset: 0; pointer-events: none; }
+.cc-label { position: absolute; left: 0; top: 0; white-space: nowrap; color: #e8dcc4; font-size: 13px; letter-spacing: .22em; text-transform: uppercase; }
+.cc-exit, .cc-feature { position: absolute; left: 0; top: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+.cc-exit { width: var(--cc-d); height: var(--cc-d); margin: calc(var(--cc-d) / -2) 0 0 calc(var(--cc-d) / -2); }
+.cc-feature { width: 64px; height: 64px; margin: -32px 0 0 -32px; }
+.cc-exit:focus-visible, .cc-feature:focus-visible { outline: 1px solid rgba(232,220,196,.6); }
+
+@keyframes cc-breathe { 50% { opacity: .6; } }
+@keyframes cc-spin { to { transform: rotate(360deg); } }
+@keyframes cc-fade { from { opacity: 0; } }
+.cc-root.cc-enter > * { animation-name: cc-fade; animation-duration: .7s; animation-iteration-count: 1; }
+.cc-root.cc-paused * { animation-play-state: paused; }
+.cc-root.cc-reduced * { animation: none !important; }
