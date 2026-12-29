@@ -1,3 +1,4 @@
+#binary-link-btn { display: none !important; }
 .con-modal { z-index: 150; }
 .con-modal .modal-card { max-height: 86vh; overflow-y: auto; text-align: center; }
 .con-note, .con-meta, .con-desc, .con-members { font-style: italic; opacity: .6; }
