@@ -159,9 +159,10 @@
         tilt: rad(-24)
       },
       upper: (function () {
-        var Rx = Math.min(W * (aspect > 1 ? 0.37 : 0.42), r * 6.4), Rz = Rx * 0.9;
-        return { cx: cx, cy: cy, Rx: Rx, Rz: Rz, pitch: Math.asin(clamp(Math.min(H * 0.33, r * 3.4) / Rz, 0.2, 0.92)),
-          yaw: 0, roll: rad(-9), yc: 0, F: Rx * 3.9 };
+        var tall = aspect < 1, roll = rad(tall ? -62 : -10), q = 0.22;   // steep on phones so the ring can be huge
+        var c = Math.abs(Math.cos(roll)), n = Math.abs(Math.sin(roll));
+        var A = Math.min(W * 0.42 / Math.hypot(c, q * n), H * 0.4 / Math.hypot(n, q * c));
+        return { cx: cx, cy: cy, Rx: A, Rz: A * 0.9, pitch: Math.asin(q / 0.9), yaw: 0, roll: roll, yc: 0, F: A * 40, q: q };
       })(),
       lower: {
         cx: cx, cy: cy, Rx: RxU * 0.95, Rz: RxU * 0.95 * 0.72,
@@ -356,12 +357,10 @@
 
   // The Constellations feature: a minimal badge
   function constellationMarkup() {
-    var s = '<circle r="38" fill="#02040c" stroke="#fff" stroke-width="2.6"/>' +
-      '<path d="M-20 14L-7 -3L8 6L17 -15" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
-    [[-20, 14], [-7, -3], [8, 6]].forEach(function (p) {
-      s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4.6" fill="#fff"/>';
-    });
-    return s + '<g transform="translate(17 -15)"><path class="cc-tw" d="' + star4(14, 14, 0.12) + '" fill="#bfe3ff"/><circle r="3.6" fill="#fff"/></g>';
+    var P = [[-34, 20], [-13, -4], [10, 7], [31, -23]], R = [3.2, 4, 3.4, 5.4];
+    var s = '<path d="M' + P.join("L") + '" fill="none" stroke="#e8f0ff" stroke-opacity=".75" stroke-width="1.5"/>';
+    P.forEach(function (p, k) { s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + R[k] + '" fill="#fff"/>'; });
+    return s;
   }
 
   function starMarkup(id, tint, feature) {
@@ -632,37 +631,37 @@
     var a = R[i - 1], b = R[i], k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1);
     return [lerp(a[1], b[1], k), lerp(a[2], b[2], k), lerp(a[3], b[3], k)];
   }
-  function paintHole(N, noise) {
+  function paintHole(N, noise, roll, q) {
     var cv = document.createElement("canvas"); cv.width = cv.height = N;
     var ctx = cv.getContext("2d"), img = ctx.createImageData(N, N), d = img.data;
-    var ct = Math.cos(rad(-9)), sn = Math.sin(rad(-9)), o = [0, 0, 0, 0];
+    var ct = Math.cos(roll), sn = Math.sin(roll), o = [0, 0, 0, 0];
     function over(r, g, b, a) {                 // premultiplied "paint on top"
       a = clamp(a, 0, 1);
       o[0] = r * a + o[0] * (1 - a); o[1] = g * a + o[1] * (1 - a); o[2] = b * a + o[2] * (1 - a); o[3] = a + o[3] * (1 - a);
     }
     function streak(a, r, f) { return noise.fbm3(Math.cos(a) * 1.7, Math.sin(a) * 1.7, r * f, 3); }
     for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
-      var u = (x / N * 2 - 1) / 0.19, v = (y / N * 2 - 1) / 0.19;
+      var u = (x / N * 2 - 1) / 0.24, v = (y / N * 2 - 1) / 0.24;
       var px = u * ct + v * sn, py = v * ct - u * sn, r = Math.sqrt(px * px + py * py);
-      if (r > 5.2) continue;
+      if (r > 4.15) continue;
       var w = noise.fbm2(px * 1.4 + 9, py * 1.4 + 4, 4) - 0.5;
       o[0] = o[1] = o[2] = o[3] = 0;
       var up = clamp(0.5 - py * 0.8, 0, 1), t = (r - 1) / (lerp(1.5, 1.8, up));
       if (t > -0.05 && t < 1) {
-        var s = streak(Math.atan2(py, px), r + w * 0.12, 8), c = shade(HALO, t), warm = (1 - up) * clamp(t * 2.5, 0, 0.8);
+        var s = streak(Math.atan2(py, px), r + w * 0.07, 16), c = shade(HALO, t), warm = (1 - up) * clamp(t * 2.5, 0, 0.8);
         var I = Math.exp(-2.2 * Math.max(t, 0)) * (0.3 + 1.6 * clamp((s - 0.32) * 2.2, 0, 1));
         over(lerp(c[0], 168, warm), lerp(c[1], 98, warm), lerp(c[2], 100, warm), I * (1 - t) * lerp(0.75, 1.25, up));
       }
       over(1, 3, 10, (1.03 - r) / 0.05);
       over(212, 240, 255, Math.exp(-sq((r - 1.06) / 0.055)) * lerp(0.45, 1, up));
       over(225, 238, 255, Math.exp(-sq((r - 0.8) / 0.016)) * clamp(0.7 - py * 2, 0, 1) * 0.9);
-      var yd = (py + w * 0.22) / 0.15, rd = Math.sqrt(px * px + yd * yd) + w * 0.8;
-      if (rd > 1.15 && rd < 5 && (yd > 0 || r > 1)) {
-        var a = Math.atan2(yd, px), n = streak(a, rd, 2.6), fine = streak(a, rd, 9);
+      var yd = (py + w * 0.12) / q, rd = Math.sqrt(px * px + yd * yd) + w * 0.8;
+      if (rd > 1.15 && rd < 4.1 && (yd > 0 || r > 1)) {
+        var a = Math.atan2(yd, px), n = streak(a, rd, 4), fine = streak(a, rd, 19);
         var dust = clamp((n * 0.65 + fine * 0.35 - 0.36) * 2.8, 0, 1), col = shade(DISK, rd);
         var light = (0.35 + 1.15 * dust) * (1 - 0.22 * clamp(px / 3, -1, 1));
         over(col[0] * light, col[1] * light, col[2] * light,
-          smooth(1.15, 1.6, rd) * (1 - smooth(2.6, 4.9, rd)) * clamp(0.45 + 0.8 * dust, 0, rd > 2 ? 0.86 : 1));
+          smooth(1.15, 1.6, rd) * (1 - smooth(2.4, 4.1, rd)) * clamp(0.3 + 0.85 * dust, 0, rd > 1.7 ? 0.74 : 0.95));
       }
       var i = (y * N + x) * 4;
       if (o[3] > 0) { d[i] = o[0] / o[3]; d[i + 1] = o[1] / o[3]; d[i + 2] = o[2] / o[3]; d[i + 3] = 255 * o[3]; }
@@ -674,17 +673,17 @@
     var S = 400, h = S / 2, rand = rng(5521);
     canvas.width = S; canvas.height = S;
     var ctx = canvas.getContext("2d");
-    for (var i = 0; i < 190; i++) {
-      var R = h * 0.19 * (2 + 2.9 * rand()), a = rand() * TAU;
-      ctx.strokeStyle = "rgba(" + (i % 4 ? "150,195,255," : "240,248,255,") + (0.12 + 0.45 * rand()) + ")";
-      ctx.lineWidth = 0.8 + 2.4 * rand();
-      ctx.beginPath(); ctx.arc(h, h, R, a, a + 0.15 + 0.8 * rand()); ctx.stroke();
+    for (var i = 0; i < 520; i++) {
+      var R = h * 0.24 * (1.45 + 2.1 * rand()), a = rand() * TAU;
+      ctx.strokeStyle = "rgba(" + (i % 5 ? "150,190,240," : "245,250,255,") + (0.1 + 0.5 * rand()) + ")";
+      ctx.lineWidth = 0.3 + 1.1 * rand();
+      ctx.beginPath(); ctx.arc(h, h, R, a, a + 0.1 + 0.7 * rand()); ctx.stroke();
     }
   }
-  function paintStarSurface(canvas, size, noise, perf) {
+  function paintStarSurface(canvas, size, noise, perf, ring) {
     var S = clamp(Math.round(size), 320, 900);
     canvas.width = S; canvas.height = S;
-    canvas.getContext("2d").drawImage(paintHole(Math.round(Math.min(S, 640 * (perf || 1))), noise), 0, 0, S, S);
+    canvas.getContext("2d").drawImage(paintHole(Math.round(Math.min(S, 760 * (perf || 1))), noise, ring.roll, ring.q), 0, 0, S, S);
   }
 
   // ---- the same paint along the orbits ----
@@ -808,15 +807,18 @@
     ".cc-root .cc-pstar svg { position: relative; }",
     ".cc-root .cc-label { text-shadow: 0 0 6px #05030c, 0 0 12px #05030c, 0 1px 2px #05030c; }",
     "@keyframes nova-turn { to { transform: rotate(-360deg); } }",
-    ".cc-root .cc-star__rays, .cc-root .cc-star__corona { display: none; }",
-    ".cc-root .cc-star__halo { transform: scale(3.6); background: radial-gradient(circle closest-side, rgba(80,135,225,.15), rgba(50,60,130,.07) 50%, transparent); }",
+    ".cc-root .cc-star__rays, .cc-root .cc-star__corona, .cc-root .cc-star__halo, .cc-root .cc-pstar__halo { display: none; }",
+    ".cc-root .cc-svg-far, .cc-root .cc-svg-near, .cc-root .cc-dust-far, .cc-root .cc-dust-near { display: none; }",
+    ".cc-root .cc-bg { filter: saturate(.3) brightness(.45); }",
     ".cc-root .cc-star__body, .cc-root .cc-star__surface { animation: none; }",
-    ".cc-root .cc-star__shell { animation: bh-flow 70s linear infinite; }",
-    "@keyframes bh-flow { from { transform: rotate(-9deg) scaleY(.15) rotate(0deg); } to { transform: rotate(-9deg) scaleY(.15) rotate(360deg); } }",
-    ".cc-root .cc-star__shade { background: radial-gradient(circle closest-side, transparent 76%, rgba(185,228,255,.45) 90%, transparent); animation: cc-breathe 6s ease-in-out infinite; }",
-    ".cc-root .cc-pstar__halo { display: none; }",
-    ".cc-root .cc-label { color: #fff; opacity: .92 !important; letter-spacing: .16em; }",
-    ".cc-tw { animation: cc-breathe 3.6s ease-in-out infinite; }"
+    ".cc-root .cc-star__body > canvas, .cc-root .cc-star__shade { width: var(--bh); height: var(--bh); max-width: none; left: calc(var(--cc-d) / 2 - var(--bh) / 2); top: calc(var(--cc-d) / 2 - var(--bh) / 2); }",
+    ".cc-root .cc-star__shell { animation: bh-flow 90s linear infinite; }",
+    "@keyframes bh-flow { from { transform: rotate(var(--tilt)) scaleY(.22) rotate(var(--spin, 0rad)); } to { transform: rotate(var(--tilt)) scaleY(.22) rotate(calc(var(--spin, 0rad) - 360deg)); } }",
+    ".cc-root .cc-star__shade { border-radius: 0; mix-blend-mode: screen; transform: rotate(var(--tilt)); background: radial-gradient(ellipse 1.3% 49% at 50% 50%, rgba(205,232,255,.85), rgba(90,140,230,.3) 55%, transparent 100%); -webkit-mask: linear-gradient(#000 30%, transparent 38% 62%, #000 70%); mask: linear-gradient(#000 30%, transparent 38% 62%, #000 70%); animation: cc-breathe 4s ease-in-out infinite; }",
+    ".cc-root .cc-stars-far { z-index: 1; }",
+    ".cc-root .cc-ui { z-index: 2; }",
+    ".cc-root .cc-pstar svg { filter: drop-shadow(0 0 3px #000) drop-shadow(0 0 8px #000); }",
+    ".cc-root .cc-label { color: #fff; opacity: .9 !important; letter-spacing: .16em; }"
   ].join("\n");
   function ensureStyles() {
     if (document.getElementById("cc-style")) return;
@@ -995,6 +997,8 @@
       animCanvas.width = Math.round(W * state.animDpr);
       animCanvas.height = Math.round(H * state.animDpr);
 
+      root.style.setProperty("--bh", (L.upper.Rx / 2.2 / 0.12).toFixed(0) + "px");
+      root.style.setProperty("--tilt", L.upper.roll + "rad");
       root.style.setProperty("--cc-d", (L.r * 2).toFixed(1) + "px");
 
       // Canvases
@@ -1056,7 +1060,7 @@
       exitBtn.style.transform = starEl.style.transform;
       var surfPx = Math.round(Math.min(900, L.r * 2 * 4 * dpr));
       if (Math.abs(surfPx - state.surfaceSize) > 24 || !state.surfaceSize) {
-        paintStarSurface(surface, surfPx, noise, state.perf);
+        paintStarSurface(surface, surfPx, noise, state.perf, L.upper);
         paintStarShell(shell, surfPx, noise, state.perf);
         state.surfaceSize = surfPx;
       }
@@ -1113,6 +1117,7 @@
         // Stars sit at (fixed angle + their orbit's drag offset); depth container follows the stored depth
     function placeStars() { placeOrbit("upper"); placeOrbit("lower"); }
     function placeOrbit(name) {
+      if (name === "upper") shell.style.setProperty("--spin", (-state.off.upper) + "rad");   // gas turns with the drag
       var L = state.L;
       if (!L || !state.lut) return;
       var T = state.lut[name], list = state.byOrbit[name], off = state.off[name], N = LUT_N, fp = null;
