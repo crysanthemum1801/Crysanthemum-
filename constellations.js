@@ -112,44 +112,60 @@ window.ChrCon = (function () {
     ctx.beginPath(); c.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.restore();
   }
 
-  // One small mote travels star to star, then the thread glimmers once. Each opportunity has a 1 in 4 chance.
-  const runs = new Map(), SPEED = 850, FLASH = 220, REST = 600, CHANCE = 0.25;
+  // A small mote carries a silent message star to star. Each star answers softly; at the end the unseen thread glimmers once.
+  // All sizes are in screen pixels, so it stays visible at every zoom.
+  const runs = new Map(), SPEED = 420, ANSWER = 900, FLASH = 320, REST = 900;
+  const BEAD = 6, TAIL = BEAD * 2;                      // mote diameter, and a tail twice that long
   function pulse(id, c, members, ts) {
     if (binaryReduceMotion || members.length < 2 || c.pts.length < 2) return;
     const list = [...members].sort((a, b) => a.ct - b.ct), n = list.length;
-    const P = list.map(s => [s.x + pxWx(s), s.y + pxWy(s)]);          // where each star is drawn, parallax included
+    const P = list.map(s => [s.x + pxWx(s), s.y + pxWy(s)]);       // where each star is drawn, parallax included
     const D = [];
     for (let i = 0; i < n - 1; i++) D.push(Math.max(1, dist(P[i], P[i + 1])));
-    const travel = D.reduce((a, b) => a + b, 0) / SPEED * 1000;
     let r = runs.get(id);
-    if (!r || ts >= r.next) {                                          // roll once per cycle, never per frame
-      r = { on: Math.random() < CHANCE, leg: 0, u: 0, last: ts, flash: 0, next: ts + travel + FLASH + REST };
-      runs.set(id, r);
-    }
-    if (!r.on) return;
+    if (!r || (r.flash && ts >= r.flash + ANSWER + REST) || ts - r.last > 2000) runs.set(id, r = { leg: 0, u: 0, last: ts, flash: 0, hit: [ts] });
     let step = SPEED * Math.min(100, ts - r.last) / 1000; r.last = ts;
-    while (step > 0 && r.leg < n - 1) {                                // leg + fraction: panning never makes it jump
+    while (step > 0 && r.leg < n - 1) {                             // leg + fraction: panning never makes it jump
       const left = (1 - r.u) * D[r.leg];
-      if (step < left) { r.u += step / D[r.leg]; step = 0; } else { step -= left; r.leg++; r.u = 0; }
+      if (step < left) { r.u += step / D[r.leg]; step = 0; } else { step -= left; r.leg++; r.u = 0; r.hit[r.leg] = ts; }
     }
-    const col = starColorPalette(list[Math.min(r.leg, n - 1)].color || "white")[1];
+    const px = 1 / cam.zoom;
+    const col = list.map(s => starColorPalette(s.color || "white")[1]);
+    const glow = (sprite, p, rad, a) => { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(sprite, p[0] - rad, p[1] - rad, rad * 2, rad * 2); };
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    const size = Math.max(1, 0.7 / cam.zoom);
+
+    P.forEach((p, i) => {                                          // the star listens, then replies: a breath and a faint ripple
+      const k = (ts - r.hit[i]) / ANSWER;
+      if (!(k >= 0 && k < 1)) return;
+      const e = k < 0.18 ? k / 0.18 : Math.pow((1 - k) / 0.82, 2);
+      glow(binaryGasSprite(col[i]), p, (14 + 8 * k) * px, 0.6 * e);
+      ctx.globalAlpha = 0.28 * (1 - k) * Math.min(1, k * 8); ctx.strokeStyle = "rgb(" + col[i] + ")"; ctx.lineWidth = 0.8 * px;
+      ctx.beginPath(); ctx.arc(p[0], p[1], (5 + 19 * k * (2 - k)) * px, 0, Math.PI * 2); ctx.stroke();
+    });
+
     if (r.leg < n - 1) {
-      r.next = Math.max(r.next, ts + FLASH + REST);
-      const p = mix(P[r.leg], P[r.leg + 1], r.u);
-      for (const [sprite, rad, a] of [[binaryGasSprite(col), 8, 0.35], [binaryGrainSprite(col), 3.5, 0.85]]) {
-        ctx.globalAlpha = a; ctx.drawImage(sprite, p[0] - rad * size, p[1] - rad * size, rad * 2 * size, rad * 2 * size);
+      const i = r.leg, p = mix(P[i], P[i + 1], r.u);
+      const len = Math.min(TAIL * px, r.u * D[i]);
+      if (len > 0.5) {                                             // a short, see-through wisp of energy
+        const q = mix(P[i], P[i + 1], r.u - len / D[i]);
+        const g = ctx.createLinearGradient(q[0], q[1], p[0], p[1]);
+        g.addColorStop(0, "rgba(" + col[i] + ",0)"); g.addColorStop(1, "rgba(" + col[i] + ",0.45)");
+        ctx.globalAlpha = 1; ctx.strokeStyle = g; ctx.lineWidth = BEAD * 0.55 * px; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
       }
+      glow(binaryGasSprite(col[i]), p, BEAD * 2 * px, 0.65);
+      glow(binaryGrainSprite(col[i]), p, BEAD * px, 1);
+      ctx.globalAlpha = 0.9; ctx.fillStyle = "#f4f1ff";            // a clear bright heart
+      ctx.beginPath(); ctx.arc(p[0], p[1], BEAD / 4 * px, 0, Math.PI * 2); ctx.fill();
     } else {
       if (!r.flash) r.flash = ts;
       const k = (ts - r.flash) / FLASH;
-      if (k >= 1) r.on = false;
-      else {
+      if (k < 1) {                                                 // the whole connection, for a heartbeat
         ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
-        ctx.globalAlpha = 0.22 * Math.sin(Math.PI * k); ctx.lineWidth = 0.7 * size;
-        ctx.strokeStyle = "rgb(" + col + ")"; ctx.stroke();
+        ctx.strokeStyle = "rgb(" + col[n - 1] + ")";
+        ctx.globalAlpha = 0.07 * Math.sin(Math.PI * k); ctx.lineWidth = 4 * px; ctx.stroke();
+        ctx.globalAlpha = 0.3 * Math.sin(Math.PI * k); ctx.lineWidth = 0.8 * px; ctx.stroke();
       }
     }
     ctx.restore();
