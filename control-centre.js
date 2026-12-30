@@ -1464,16 +1464,48 @@
       var deg = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
       if (deg > 90) deg -= 180; else if (deg < -90) deg += 180;
       s.glyph.setAttribute("transform", "rotate(" + deg.toFixed(1) + ")");
+      s.px = x; s.py = y; s.psc = sc;
       // Where each tenth of the arc falls along the gradient, for the flowing light
       var vx = b[0] - a[0], vy = b[1] - a[1], vv = vx * vx + vy * vy || 1;
       s.at = pts.filter(function (p, n) { return n % 2 === 0; }).map(function (p) {
         return clamp(((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / vv, 0, 1);
       });
     }
+    // Short streaks of gas riding the trail. Each keeps a fixed place in the disk's rotating frame,
+    // so it travels at exactly the gas's angular speed and direction, on the shader's clock and drag spin.
+    var STREAKS = 9, SPAN = 60 / LUT_N * TAU;
+    function flowStreaks(s, T, spin) {
+      if (!s.streaks || s.streaks[0].parentNode === null) {
+        s.streaks = [];
+        for (var n = 0; n < STREAKS; n++) {
+          var el = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          el.setAttribute("fill", "none");
+          el.setAttribute("stroke", "#e3efff");
+          el.setAttribute("stroke-linecap", "round");
+          el.setAttribute("stroke-width", (1.4 + (n * 5 % 4) * 0.45).toFixed(2));
+          s.glyph.parentNode.insertBefore(el, s.glyph);     // beneath the three stars
+          s.streaks.push(el);
+        }
+      }
+      var table = state.lut[s.def.orbit], start = s.def.theta + state.off[s.def.orbit] - SPAN / 2;
+      var turned = 1.5 * Math.pow(ORBIT_R, -1.5) * T + spin;          // w and SPIN, as in BH_DRAW
+      var local = function (phi) {
+        var f = ((phi / TAU) % 1 + 1) % 1 * LUT_N, i = f | 0, j = (i + 1) % LUT_N, t = f - i;
+        return ((lerp(table.x[i], table.x[j], t) - s.px) / s.psc).toFixed(2) + " " +
+          ((lerp(table.y[i], table.y[j], t) - s.py) / s.psc).toFixed(2);
+      };
+      s.streaks.forEach(function (el, n) {
+        var along = (((n + 0.35 * Math.sin(n * 2.4)) / STREAKS * SPAN + turned - start) % SPAN + SPAN) % SPAN;
+        var phi = start + along, tail = Math.min(along, 0.024);
+        el.setAttribute("d", "M" + local(phi - tail) + "L" + local(phi - tail / 2) + "L" + local(phi));
+        el.setAttribute("stroke-opacity", (0.95 * Math.pow(Math.sin(Math.PI * along / SPAN), 0.7)).toFixed(3));
+      });
+    }
     // The trail keeps its shape, colours and soft ends; the disk's moving gas sets the light along it
     surface._flow = function (T, spin) {
       state.stars.forEach(function (s) {
         if (!s.grad || !s.at) return;
+        flowStreaks(s, T, spin);
         if (s.grad.childNodes.length !== s.at.length) {
           s.grad.textContent = "";
           s.at.forEach(function () { s.grad.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "stop")); });
