@@ -1420,7 +1420,7 @@
         var ft = "translate(" + fp.x.toFixed(1) + "px," + fp.y.toFixed(1) + "px)";
         if (ft !== state.ft) { feature.style.transform = ft; state.ft = ft; }
         // A hidden icon takes its label and tap target with it
-        var shown = fp.seen ? "" : "hidden";
+        var shown = fp.seen && fp.x > 0 && fp.x < L.W && fp.y > 0 && fp.y < L.H ? "" : "hidden";
         if (shown !== state.shown) { feature.style.visibility = label.style.visibility = shown; state.shown = shown; }
         var lw = state.labelW, lh = state.labelH, pad = 14;
         var lx = clamp(fp.x - lw / 2, pad, L.W - lw - pad);
@@ -1529,16 +1529,34 @@
           }
         }
       }
-      return pick;
+      return pick || pickFlow(p);
+    }
+    // A point in the hole's own frame, in horizon radii (the same mapping as diskFrame in the shader)
+    function diskPoint(p) {
+      var L = state.L, roll = L.upper.roll, k = L.upper.Rx / ORBIT_R;
+      var dx = (p.x - L.cx) / k, dy = (p.y - L.cy) / k;
+      return { x: dx * Math.cos(roll) + dy * Math.sin(roll), y: dx * Math.sin(roll) - dy * Math.cos(roll) };
+    }
+    // Anywhere on the gas: the flat disk, or the lensed glow arching round the shadow
+    function pickFlow(p) {
+      var d = diskPoint(p);
+      return Math.hypot(d.x, d.y / 0.22) <= 13 || Math.hypot(d.x, d.y) <= 7 ? { name: "upper", flow: true } : null;
+    }
+    // How far a swipe turns the disk: only its movement along the local flow counts, 2 horizon radii per radian
+    function flowTurn(from, to) {
+      var a = diskPoint(from), b = diskPoint(to);
+      var th = Math.atan2((a.y + b.y) / 2 / 0.22, (a.x + b.x) / 2);
+      var tx = -Math.sin(th), ty = 0.22 * Math.cos(th), len = Math.hypot(tx, ty);
+      return ((b.x - a.x) * tx + (b.y - a.y) * ty) / len / 2;
     }
     function onDown(e) {
       if (!state.L || (e.pointerType === "mouse" && e.button !== 0)) return;
       rectCache = null;
             var p = localXY(e), pick = pickOrbit(p);
-      press = (!pick && e.target === exitBtn) ? { id: e.pointerId, x0: p.x, y0: p.y, moved: false } : null;
+      press = ((!pick || pick.flow) && e.target === exitBtn) ? { id: e.pointerId, x0: p.x, y0: p.y, moved: false } : null;
       if (!pick) return;
       rectCache = root.getBoundingClientRect();
-      drag = { id: e.pointerId, name: pick.name, x0: p.x, y0: p.y, last: pick.th, acc: 0, off0: state.off[pick.name], moved: false };
+      drag = { id: e.pointerId, name: pick.name, flow: pick.flow, from: p, x0: p.x, y0: p.y, last: pick.th, acc: 0, off0: state.off[pick.name], moved: false };
     }
     function onMove(e) {
       var p = localXY(e);
@@ -1565,10 +1583,16 @@
       drag.raf = 0;
       if (!drag.dirty) return;
       drag.dirty = false;
-      var h = nearest(drag.name, drag.px, drag.py, drag.last, rad(70));
-      if (!h) return;
-      drag.acc += angDiff(h.th, drag.last);
-      drag.last = h.th;
+      if (drag.flow) {
+        var to = { x: drag.px, y: drag.py };
+        drag.acc += flowTurn(drag.from, to);
+        drag.from = to;
+      } else {
+        var h = nearest(drag.name, drag.px, drag.py, drag.last, rad(70));
+        if (!h) return;
+        drag.acc += angDiff(h.th, drag.last);
+        drag.last = h.th;
+      }
             var no = drag.off0 + drag.acc;
       if (no === state.off[drag.name]) return;     // nothing moved
       state.off[drag.name] = no;
