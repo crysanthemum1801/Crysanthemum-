@@ -857,30 +857,7 @@
     });
     return (bhTile = d);
   }
-  // The shader's linear, repeating texture read, for one channel of the same tile
-  function bhRead(s, t, ch) {
-    var d = bhNoise(), x = s * 256 - 0.5, y = t * 256 - 0.5, x0 = Math.floor(x), y0 = Math.floor(y);
-    var at = function (i, j) { return d[((j & 255) * 256 + (i & 255)) * 4 + ch] / 255; };
-    return lerp(lerp(at(x0, y0), at(x0 + 1, y0), x - x0), lerp(at(x0, y0 + 1), at(x0 + 1, y0 + 1), x - x0), y - y0);
-  }
-  // Light of the disk gas at the orbit's radius: mirrors gas() in BH_DRAW, so keep the two in step.
-  // The orbit angle is the disk angle, and ORBIT_R is where the orbit lies (see uniform K).
-  var ORBIT_R = 5.7;
-  function gasLight(phi, T, spin) {
-    var R = ORBIT_R, a = phi - spin + 2.2 * Math.log(R), w = 1.5 * Math.pow(R, -1.5), m = [0, 0, 0, 0];
-    for (var k = 0; k < 2; k++) {
-      var ph = (T / 26 + k * 0.5) % 1, wt = 1 - Math.abs(2 * ph - 1);
-      var u = (a - w * (ph - 0.5) * 26) / 6.2831853 + k * 0.37, o = k * 0.53;
-      m[0] += wt * bhRead(u, R * 0.085 + o, 0);
-      m[1] += wt * bhRead(u * 2, R * 0.31 + o, 1);
-      m[2] += wt * bhRead(u * 3, R * 0.95 + o, 2);
-      m[3] += wt * bhRead(u * 2 + 0.3, R * 0.17 - o, 1);
-    }
-    m = m.map(function (v) { return (v - 0.5) * 1.18 + 0.5; });
-    var tex = smooth(0.26, 0.78, m[0] * 0.46 + m[1] * 0.34 + m[2] * 0.2);
-    var dust = smooth(0.5, 0.7, m[3] * 0.7 + m[2] * 0.3) * smooth(3.6, 5.6, R);
-    return (0.16 + 1.55 * tex * tex) * (0.55 + 0.9 * m[2]) * (1 - 0.82 * dust);
-  }
+  var ORBIT_R = 5.7;                            // the orbit's radius in horizon radii (see uniform K)
 
   function paintStarSurface(canvas, size, noise, perf, L) {
     var ring = L.upper;
@@ -1418,7 +1395,7 @@
       if (name === "upper") surface.dataset.spin = state.off.upper;   // gas and hot spot follow the drag
       var L = state.L;
       if (!L || !state.lut) return;
-      var T = state.lut[name], list = state.byOrbit[name], off = state.off[name], N = LUT_N, fp = null;
+      var T = state.lut[name], list = state.byOrbit[name], off = state.off[name] + (name === "upper" ? state.ride || 0 : 0), N = LUT_N, fp = null;
       for (var i = 0; i < list.length; i++) {
         var s = list[i], def = s.def;
         var f = ((def.theta + off) / TAU) % 1;
@@ -1431,15 +1408,20 @@
         var sc = def.size * (def.feature ? 1.15 : 1) * lerp(T.k[i0], T.k[i1], t);
         var oa = bg ? T.of : T.on;
         var tf = "translate3d(" + x.toFixed(2) + "px," + y.toFixed(2) + "px,0) scale(" + (sc / s.ref).toFixed(4) + ")";
-        var op = lerp(oa[i0], oa[i1], t).toFixed(3);
+        // Behind the black hole it is hidden, with a short fade as it slips round the edge
+        var vis = 1 - smooth(0, 0.2, Math.sin(def.theta + off));
+        var op = (lerp(oa[i0], oa[i1], t) * vis).toFixed(3);
         if (tf !== s.tf) { s.el.style.transform = tf; s.tf = tf; if (s.glyph) fitToPath(s, T, i0, x, y, sc); }
         if (op !== s.op) { s.el.style.opacity = op; s.op = op; }
                         s.hx = x; s.hy = y; s.hr = def.feature ? Math.max(22 * sc, 28) : 15 * sc;   // live hit area for starting an orbit drag on a star
-        if (def.feature) fp = { x: x, y: y, sc: sc, n: lerp(T.n[i0], T.n[i1], t) };
+        if (def.feature) fp = { x: x, y: y, sc: sc, n: lerp(T.n[i0], T.n[i1], t), seen: vis > 0.5 };
       }
       if (fp) {
         var ft = "translate(" + fp.x.toFixed(1) + "px," + fp.y.toFixed(1) + "px)";
         if (ft !== state.ft) { feature.style.transform = ft; state.ft = ft; }
+        // A hidden icon takes its label and tap target with it
+        var shown = fp.seen ? "" : "hidden";
+        if (shown !== state.shown) { feature.style.visibility = label.style.visibility = shown; state.shown = shown; }
         var lw = state.labelW, lh = state.labelH, pad = 14;
         var lx = clamp(fp.x - lw / 2, pad, L.W - lw - pad);
         var ly = clamp(fp.y + 26 * L.u + 14 * fp.sc, pad, L.H - lh - pad);
@@ -1464,63 +1446,15 @@
       var deg = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
       if (deg > 90) deg -= 180; else if (deg < -90) deg += 180;
       s.glyph.setAttribute("transform", "rotate(" + deg.toFixed(1) + ")");
-      s.px = x; s.py = y; s.psc = sc;
-      // Where each tenth of the arc falls along the gradient, for the flowing light
-      var vx = b[0] - a[0], vy = b[1] - a[1], vv = vx * vx + vy * vy || 1;
-      s.at = pts.filter(function (p, n) { return n % 2 === 0; }).map(function (p) {
-        return clamp(((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / vv, 0, 1);
-      });
     }
-    // Short streaks of gas riding the trail. Each keeps a fixed place in the disk's rotating frame,
-    // so it travels at exactly the gas's angular speed and direction, on the shader's clock and drag spin.
-    var STREAKS = 9, SPAN = 60 / LUT_N * TAU;
-    function flowStreaks(s, T, spin) {
-      if (!s.streaks || s.streaks[0].parentNode === null) {
-        s.streaks = [];
-        for (var n = 0; n < STREAKS; n++) {
-          var el = document.createElementNS("http://www.w3.org/2000/svg", "path");
-          el.setAttribute("fill", "none");
-          el.setAttribute("stroke", "#e3efff");
-          el.setAttribute("stroke-linecap", "round");
-          el.setAttribute("stroke-width", (1.4 + (n * 5 % 4) * 0.45).toFixed(2));
-          s.glyph.parentNode.insertBefore(el, s.glyph);     // beneath the three stars
-          s.streaks.push(el);
-        }
-      }
-      var table = state.lut[s.def.orbit], start = s.def.theta + state.off[s.def.orbit] - SPAN / 2;
-      var turned = 1.5 * Math.pow(ORBIT_R, -1.5) * T + spin;          // w and SPIN, as in BH_DRAW
-      var local = function (phi) {
-        var f = ((phi / TAU) % 1 + 1) % 1 * LUT_N, i = f | 0, j = (i + 1) % LUT_N, t = f - i;
-        return ((lerp(table.x[i], table.x[j], t) - s.px) / s.psc).toFixed(2) + " " +
-          ((lerp(table.y[i], table.y[j], t) - s.py) / s.psc).toFixed(2);
-      };
-      s.streaks.forEach(function (el, n) {
-        var along = (((n + 0.35 * Math.sin(n * 2.4)) / STREAKS * SPAN + turned - start) % SPAN + SPAN) % SPAN;
-        var phi = start + along, tail = Math.min(along, 0.024);
-        el.setAttribute("d", "M" + local(phi - tail) + "L" + local(phi - tail / 2) + "L" + local(phi));
-        el.setAttribute("stroke-opacity", (0.95 * Math.pow(Math.sin(Math.PI * along / SPAN), 0.7)).toFixed(3));
-      });
-    }
-    // The trail keeps its shape, colours and soft ends; the disk's moving gas sets the light along it
-    surface._flow = function (T, spin) {
-      state.stars.forEach(function (s) {
-        if (!s.grad || !s.at) return;
-        flowStreaks(s, T, spin);
-        if (s.grad.childNodes.length !== s.at.length) {
-          s.grad.textContent = "";
-          s.at.forEach(function () { s.grad.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "stop")); });
-        }
-        var n = s.at.length - 1;
-        s.at.forEach(function (offset, i) {
-          var mid = 1 - Math.abs(2 * offset - 1);       // 0 at the ends, 1 in the middle, as before
-          var phi = s.def.theta + state.off[s.def.orbit] + (i / n * 60 - 30) / LUT_N * TAU;
-          var light = clamp(0.35 + 1.2 * gasLight(phi, T, spin), 0.3, 1.6);
-          var stop = s.grad.childNodes[i];
-          stop.setAttribute("offset", offset.toFixed(3));
-          stop.setAttribute("stop-color", rgbS(mixc([111, 159, 224], [207, 226, 255], mid)));
-          stop.setAttribute("stop-opacity", Math.min(1, 0.62 * mid * light).toFixed(3));
-        });
-      });
+    // Conveyor belt: carry the icon round the orbit with the gas beneath it, using the shader's own
+    // clock (T), angular speed (w, as in BH_DRAW) and frame. Drag spin is already in state.off.
+    surface._flow = function (T) {
+      var dt = T - state.rideT;
+      state.rideT = T;
+      if (!(dt > 0 && dt < 1)) return;      // first frame, paused, reduced motion or clock wrap: hold position
+      state.ride = ((state.ride || 0) + 1.5 * Math.pow(ORBIT_R, -1.5) * dt) % TAU;
+      placeOrbit("upper");
     };
     // Animated particles only: drifting motes and twinkles on one shared canvas
     function render(t) {
