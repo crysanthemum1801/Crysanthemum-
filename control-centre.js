@@ -742,7 +742,15 @@
 
   var BH_DRAW = BH_HEAD + [
     "",
-    "uniform sampler2D HIT0, HIT1, SKY, NOISE; uniform vec2 RES; uniform float T, SPIN;",
+    "uniform sampler2D HIT0, HIT1, SKY, NOISE; uniform vec2 RES; uniform float T, SPIN, PX;",
+    // Far stars: at most one dot per cell of a grid measured in screen pixels, so they stay tiny and never move.
+    // cell = spacing, keep = share of cells left empty, p = position in CSS pixels
+    "vec3 farStars(vec2 p, float cell, float keep, float seed){",
+    " vec2 id=floor(p/cell); float k=hash(vec3(id,seed)); if(k<keep) return vec3(0.);",
+    " vec2 at=(id+.15+.7*vec2(hash(vec3(id,seed+1.)), hash(vec3(id,seed+2.))))*cell;",
+    " float m=hash(vec3(id,seed+3.)), r=.45+.6*m*m*m, dot_=1.-smoothstep(r-.45, r+.45, length(p-at));",
+    " vec3 tint=mix(vec3(.70,.79,1.), vec3(1.,.90,.78), step(.72,hash(vec3(id,seed+4.))));",
+    " return tint*dot_*(.30+.70*m*m); }",
     "float unpack(vec2 v){ return v.x+v.y/255.; }",
     "float radiusAt(sampler2D m, vec2 uv){ return unpack(texture2D(m,uv).rg)*16.; }",
     // one crossing of the disk -> premultiplied colour and opacity
@@ -829,6 +837,10 @@
     // soft grade: less saturated, highlights rolled off, a slow warm-to-blue gradient
     " col=mix(vec3(dot(col,vec3(.30,.59,.11))), col, .65); col/=1.+col*.55;",
     " col*=mix(vec3(.86,.88,1.04), vec3(1.04,.95,.90), smoothstep(-6.,6.,sc.y-sc.x*.5));",
+    // the empty left side: scattered stars, plus finer ones gathered in one soft diagonal drift; gas passes in front
+    " { vec2 p=gl_FragCoord.xy/PX; float open=(1.-smoothstep(.42,.72,uv.x))*(1.-front.a)*(1.-back.a)*smoothstep(5.,9.,b);",
+    "  float d=(uv.y-.30-uv.x*.95)/.22, drift=exp(-d*d);",
+    "  col+=open*(farStars(p,48.,.48,11.) + farStars(p,21.,.90-.24*drift,37.)*.55); }",
     " col+=(hash(vec3(gl_FragCoord.xy,1.))-.5)/255.;",          // static dither: no banding, no sparkle
     " gl_FragColor=vec4(col,1.); }"].join("\n");
 
@@ -925,9 +937,9 @@
     gl.deleteFramebuffer(fb); gl.deleteProgram(bake);
 
     var tile = texture(3, 256, 256, bhNoise(), gl.LINEAR, gl.REPEAT);
-    var draw = program(BH_DRAW), U = uniforms(draw, "C K Q ROLL HIT0 HIT1 SKY NOISE RES T SPIN");
+    var draw = program(BH_DRAW), U = uniforms(draw, "C K Q ROLL HIT0 HIT1 SKY NOISE RES T SPIN PX");
     gl.uniform1i(U.HIT0, 0); gl.uniform1i(U.HIT1, 1); gl.uniform1i(U.SKY, 2); gl.uniform1i(U.NOISE, 3);
-    gl.uniform2f(U.RES, w, h);
+    gl.uniform2f(U.RES, w, h); gl.uniform1f(U.PX, scale);
     canvas._free = function () {
       maps.concat(tile).forEach(function (t) { gl.deleteTexture(t); });
       gl.deleteProgram(draw);
