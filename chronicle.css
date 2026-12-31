@@ -61,6 +61,34 @@
 .ch-empty { margin:18vh auto 0; max-width:28ch; text-align:center; font:italic 300 20px "Cormorant Garamond",serif; color:var(--dim); }
 #chronicle .ch-close { position:absolute; top:calc(8px + env(safe-area-inset-top)); right:calc(8px + env(safe-area-inset-right)); width:48px; height:48px; font-size:28px; color:var(--dim); }
 
+/* ── arranged controls ── */
+#chronicle [hidden] { display:none !important; }
+.ch-head h2, .ch-total { padding-right:44px; }
+.ch-search { margin-bottom:14px; }
+#chronicle .ch-tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:0; border-bottom:1px solid var(--line); }
+#chronicle .ch-tab { min-height:44px; white-space:nowrap; font-size:17px; margin-bottom:-1px; }
+.ch-sortbox { display:flex; align-items:center; gap:12px; margin-top:6px; }
+.ch-sortbox .ch-label { flex:none; width:48px; }
+#chronicle .ch-sorts { flex:1; flex-wrap:nowrap; overflow-x:auto; column-gap:16px; scrollbar-width:none; }
+#chronicle .ch-sort { flex:none; white-space:nowrap; }
+.ch-tools { justify-content:space-between; border-top:1px solid var(--line); }
+.ch-panel .ch-group { border-top:0; padding:6px 0 10px; }
+.ch-panel .ch-label { width:100%; }
+.ch-panel .ch-group input { flex:1 1 120px; min-width:0; }
+
+/* side rail: everything stacks in one aligned column */
+@media (min-width:900px) and (min-height:501px) {
+  .ch-head { width:300px; padding:40px 24px 24px; border-right:1px solid var(--line); }
+  .ch-search { margin-bottom:20px; }
+  #chronicle .ch-tabs { grid-template-columns:1fr; border:0; }
+  #chronicle .ch-tab { text-align:left; font-size:20px; margin:0; padding-left:18px; border:0; border-left:1px solid var(--line); }
+  #chronicle .ch-tab[aria-pressed=true] { border-left-color:var(--gold); background:linear-gradient(90deg,rgba(196,165,116,.1),transparent); }
+  .ch-sortbox { display:block; margin-top:22px; }
+  #chronicle .ch-sorts { display:grid; grid-template-columns:1fr 1fr; overflow:visible; }
+  #chronicle .ch-sort { text-align:left; min-height:34px; }
+  .ch-tools { margin-top:16px; }
+}
+
 /* the existing star modal */
 #memory-modal.from-chronicle { z-index:70 !important; }
 #memory-modal.from-chronicle #binary-link-btn { display:none; }
