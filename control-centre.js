@@ -377,6 +377,18 @@
       '</g>';
   }
 
+  // Chronicle: strata of time, three broken rings remembering one point of light
+  function chronicleMarkup(id) {
+    var base = constellationMarkup(id);
+    var rings = [[7, "26 7 5 7"], [12.5, "48 10 12 9"], [18, "20 12 56 14"]].map(function (r, i) {
+      return '<circle r="' + r[0] + '" fill="none" stroke="#bcd6fb" stroke-width="1" stroke-linecap="round" stroke-opacity="' +
+        (0.8 - i * 0.2) + '" stroke-dasharray="' + r[1] + '"/>';
+    }).join("");
+    return base.slice(0, base.indexOf('<g class="cc-glyph">')) + '<g class="cc-glyph">' +
+      '<circle r="27" fill="url(#' + id + '-fl)"/>' + rings +
+      '<circle r="2.8" fill="#e3efff"/><circle cx="12.7" cy="-12.7" r="1.6" fill="#e3efff"/></g>';
+  }
+
   function starMarkup(id, tint, feature) {
     if (feature) return constellationMarkup(id, tint);
     var t = TINTS[tint];
@@ -1010,7 +1022,9 @@
   // ═══════════════════════════════════════════════════════════
   var STARS = [
     // The single designated feature control
-        { id: "constellations", orbit: "upper", theta: rad(-122), size: 1.0, tint: "cream", feature: true }
+        { id: "constellations", orbit: "upper", theta: rad(-122), size: 1.0, tint: "cream", feature: true },
+        // Chronicle rides beside it on the same ring, so it inherits the motion, depth and occlusion
+        { id: "chronicle", orbit: "upper", theta: rad(-144), size: 1.0, tint: "cream", feature: true }
   ];
   // Seconds per revolution; the two orbits turn at different rates and in opposite senses
   var ORBIT_MOTION = {
@@ -1145,6 +1159,8 @@
                 '<span class="cc-label">Constellations</span>' +
         '<button type="button" class="cc-exit" aria-label="Exit Control Centre"></button>' +
         '<button type="button" class="cc-feature" aria-label="Constellations"></button>' +
+        '<span class="cc-label cc-label--chronicle">Chronicle</span>' +
+        '<button type="button" class="cc-feature cc-chronicle" aria-label="Chronicle"></button>' +
       '</div>';
     container.appendChild(root);
 
@@ -1155,6 +1171,11 @@
     var starsFar = q(".cc-stars-far"), starsNear = q(".cc-stars-near");
     var starEl = q(".cc-star"), surface = q(".cc-star__surface"), shell = q(".cc-star__shell"), rays = q(".cc-star__rays");
         var label = q(".cc-label"), feature = q(".cc-feature"), exitBtn = q(".cc-exit");
+    // one tap target and label per orbiting feature
+    var featureUI = {
+      constellations: { btn: feature, label: label },
+      chronicle: { btn: q(".cc-chronicle"), label: q(".cc-label--chronicle") }
+    };
     rays.innerHTML = raysMarkup();
     // Unique ray gradient id per instance
     rays.innerHTML = rays.innerHTML.replace(/CCRAY/g, uid + "-ray");
@@ -1337,7 +1358,7 @@
         el.style.cssText = "width:" + px.toFixed(2) + "px;height:" + px.toFixed(2) + "px;margin:" +
           (-px / 2).toFixed(2) + "px 0 0 " + (-px / 2).toFixed(2) + "px";
         el.innerHTML = (def.feature ? '<span class="cc-pstar__halo"></span>' : "") + '<svg viewBox="' + (-half) + " " + (-half) + " " + (2 * half) + " " + (2 * half) + '" focusable="false">' +
-          defsMarkup(id, W, H, L.u) + starMarkup(id, def.tint, !!def.feature) + "</svg>";
+          defsMarkup(id, W, H, L.u) + (def.id === "chronicle" ? chronicleMarkup(id) : starMarkup(id, def.tint, !!def.feature)) + "</svg>";
         return { def: def, el: el, ref: ref, bg: -1, tf: "", op: "",
           trail: el.querySelectorAll(".cc-trail"), grad: el.querySelector(".cc-trail-grad"), glyph: el.querySelector(".cc-glyph") };
       });
@@ -1362,8 +1383,10 @@
         state.lastKey = key;
       }
 
-      state.labelW = label.offsetWidth;
-      state.labelH = label.offsetHeight;
+      Object.keys(featureUI).forEach(function (k) {
+        var f = featureUI[k];
+        f.w = f.label.offsetWidth; f.h = f.label.offsetHeight;
+      });
       drawStatic();
       placeStars();
       render(state.time);
@@ -1407,7 +1430,7 @@
       if (name === "upper") surface.dataset.spin = state.off.upper;   // gas and hot spot follow the drag
       var L = state.L;
       if (!L || !state.lut) return;
-      var T = state.lut[name], list = state.byOrbit[name], off = state.off[name] + (name === "upper" ? state.ride || 0 : 0), N = LUT_N, fp = null;
+      var T = state.lut[name], list = state.byOrbit[name], off = state.off[name] + (name === "upper" ? state.ride || 0 : 0), N = LUT_N;
       for (var i = 0; i < list.length; i++) {
         var s = list[i], def = s.def;
         var f = ((def.theta + off) / TAU) % 1;
@@ -1426,22 +1449,22 @@
         if (tf !== s.tf) { s.el.style.transform = tf; s.tf = tf; if (s.glyph) fitToPath(s, T, i0, x, y, sc); }
         if (op !== s.op) { s.el.style.opacity = op; s.op = op; }
                         s.hx = x; s.hy = y; s.hr = def.feature ? Math.max(22 * sc, 28) : 15 * sc;   // live hit area for starting an orbit drag on a star
-        if (def.feature) fp = { x: x, y: y, sc: sc, n: lerp(T.n[i0], T.n[i1], t), seen: vis > 0.5 };
+        if (def.feature) placeUI(featureUI[def.id], x, y, sc, lerp(T.n[i0], T.n[i1], t), vis > 0.5);
       }
-      if (fp) {
-        var ft = "translate(" + fp.x.toFixed(1) + "px," + fp.y.toFixed(1) + "px)";
-        if (ft !== state.ft) { feature.style.transform = ft; state.ft = ft; }
-        // A hidden icon takes its label and tap target with it
-        var shown = fp.seen && fp.x > 0 && fp.x < L.W && fp.y > 0 && fp.y < L.H ? "" : "hidden";
-        if (shown !== state.shown) { feature.style.visibility = label.style.visibility = shown; state.shown = shown; }
-        var lw = state.labelW, lh = state.labelH, pad = 14;
-        var lx = clamp(fp.x - lw / 2, pad, L.W - lw - pad);
-        var ly = clamp(fp.y + 26 * L.u + 14 * fp.sc, pad, L.H - lh - pad);
-        var lt = "translate(" + lx.toFixed(1) + "px," + ly.toFixed(1) + "px)";
-        if (lt !== state.lt) { label.style.transform = lt; state.lt = lt; }
-        var lo = (0.32 + 0.26 * fp.n).toFixed(3);
-        if (lo !== state.lo) { label.style.opacity = lo; state.lo = lo; }
-      }
+    }
+    function placeUI(f, x, y, sc, near, seen) {
+      var L = state.L, pad = 14;
+      var ft = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px)";
+      if (ft !== f.ft) { f.btn.style.transform = ft; f.ft = ft; }
+      // A hidden icon takes its label and tap target with it
+      var shown = seen && x > 0 && x < L.W && y > 0 && y < L.H ? "" : "hidden";
+      if (shown !== f.shown) { f.btn.style.visibility = f.label.style.visibility = shown; f.shown = shown; }
+      var lx = clamp(x - f.w / 2, pad, L.W - f.w - pad);
+      var ly = clamp(y + 26 * L.u + 14 * sc, pad, L.H - f.h - pad);
+      var lt = "translate(" + lx.toFixed(1) + "px," + ly.toFixed(1) + "px)";
+      if (lt !== f.lt) { f.label.style.transform = lt; f.lt = lt; }
+      var lo = (0.32 + 0.26 * near).toFixed(3);
+      if (lo !== f.lo) { f.label.style.opacity = lo; f.lo = lo; }
     }
     // Lay the icon's light trail along the real orbit and lean the glyph with its tangent
     function fitToPath(s, T, i0, x, y, sc) {
@@ -1639,9 +1662,11 @@
     root.addEventListener("pointercancel", onUp);
     root.addEventListener("lostpointercapture", onLost);
     root.addEventListener("touchcancel", endDrag, { passive: true });
-        feature.addEventListener("click", function (e) {
-      if (state.suppress) { e.stopImmediatePropagation(); e.preventDefault(); }
-    }, true);
+    [feature, featureUI.chronicle.btn].forEach(function (b) {
+      b.addEventListener("click", function (e) {
+        if (state.suppress) { e.stopImmediatePropagation(); e.preventDefault(); }
+      }, true);
+    });
     exitBtn.addEventListener("click", function (e) {
       var pr = press; press = null;
       if (state.suppress || state.dragging) return;
