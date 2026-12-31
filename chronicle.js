@@ -177,6 +177,7 @@
       return chip(v[1], view === v[0], function () { view = v[0]; refresh(true); }, "ch-tab");
     }));
     var sorts = view === "recent" ? [] : view === "time" ? SORTS.slice(0, 2) : SORTS;
+    ui.sortbox.hidden = !sorts.length;
     var current = view === "time" && sort !== "old" ? "new" : sort;
     ui.sorts.replaceChildren.apply(ui.sorts, sorts.map(function (o) {
       return chip(o[1], current === o[0], function () { sort = o[0]; refresh(true); }, "ch-sort");
@@ -235,11 +236,11 @@
     root.innerHTML = '<div class="ch-rings" aria-hidden="true"><i></i><i></i><i></i></div><div class="ch-frame">' +
       '<header class="ch-head"><h2>Chronicle</h2><p class="ch-total"></p>' +
       '<input class="ch-search" type="search" placeholder="search every star…" aria-label="Search stars" autocomplete="off">' +
-      '<nav class="ch-tabs"></nav><div class="ch-sorts"></div><div class="ch-tools"></div>' +
+      '<nav class="ch-tabs"></nav><div class="ch-sortbox"><span class="ch-label">order</span><div class="ch-sorts"></div></div><div class="ch-tools"></div>' +
       '<div class="ch-panel" hidden></div><p class="ch-warn" aria-live="polite"></p></header>' +
       '<main class="ch-scroll"><div class="ch-list"></div></main></div>';
     var $ = function (s) { return root.querySelector(s); };
-    ui.total = $(".ch-total"); ui.tabs = $(".ch-tabs"); ui.sorts = $(".ch-sorts"); ui.panel = $(".ch-panel");
+    ui.total = $(".ch-total"); ui.tabs = $(".ch-tabs"); ui.sorts = $(".ch-sorts"); ui.sortbox = $(".ch-sortbox"); ui.panel = $(".ch-panel");
     ui.warn = $(".ch-warn"); ui.list = $(".ch-list"); ui.scroll = $(".ch-scroll"); ui.search = $(".ch-search");
     ui.refine = h("button", "ch-link", "refine", function () {
       ui.panel.hidden = !ui.panel.hidden;
