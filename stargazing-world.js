@@ -34,7 +34,7 @@
     " vec3 neb=mix(vec3(.05,.07,.22),vec3(.07,.2,.42),w.y);neb=mix(neb,vec3(.14,.1,.27),smoothstep(.5,.8,w.x)*.6);",
     " float dens=smoothstep(.35,.85,gas)*(.35+.9*band)*(1.-.6*dust);",
     // the two stars light the gas around them
-    " vec2 d1=f-bb,d2=f-cf;vec3 lit=vec3(1.,.76,.42)*exp(-length(d1)/(m*.16))+vec3(.4,.62,1.)*exp(-length(d2)/(m*.16));",
+    " vec2 d1=f-bb,d2=f-cf;vec3 lit=vec3(1.,.76,.42)*exp(-length(d1)/(m*.06))+vec3(.4,.62,1.)*exp(-length(d2)/(m*.06));",
     " col+=neb*dens*1.7+lit*(.09+1.1*dens*dens)*(1.-.5*dust);",
     // two far galaxies
     " for(int k=0;k<2;k++){vec2 c=k==0?vec2(.86,.43):vec2(.12,.27);vec2 e=(f-c*res-cam*m*.02)/m;float an=k==0?-.6:.5;",
@@ -42,7 +42,7 @@
     "  col+=vec3(.32,.36,.55)*(exp(-l*l)*.5+exp(-l)*.18*(.7+.3*sin(atan(e.y,e.x)*2.-l*3.+t*.02)));}",
     " float veil=(1.-.7*dust*band)*(1.-.5*smoothstep(.7,.95,uv.y));",
     " col+=(stars(f+cam*m*.006+t*.12*px,9.,.72,.7)*(.4+.8*band)+stars(f+cam*m*.015+t*.25*px+31.,27.,.65,1.2)+stars(f+cam*m*.035+t*.45*px+77.,90.,.7,1.9))*veil;",
-    " col+=sun(d1,m*.021,vec3(1.,.77,.44),1.)+sun(d2,m*.018,vec3(.45,.66,1.),9.);",
+    " col+=sun(d1,m*.0065,vec3(1.,.77,.44),1.)+sun(d2,m*.0055,vec3(.45,.66,1.),9.);",
     // filmic shoulder on highlights only, then dither against banding
     " col=mix(col,1.-.25*exp(-(col-.75)*4.),step(.75,col));col*=1.-.22*dot(q,q)*(1.-uv.y);",
     " gl_FragColor=vec4(col+(h(f)-.5)/255.,1.);}"
@@ -111,22 +111,31 @@
       g.closePath(); g.fill();
     }
     function oval(x, y, a, b, r) { g.beginPath(); g.ellipse(x, y, a, b, r || 0, 0, TAU); g.fill(); }
-    // Man standing, woman reclining, two dogs: units are artwork pixels, origin at the man's feet
+    // Seen from behind, watching the same sky: units are artwork pixels, origin at the man's feet
     function company(t) {
-      var breath = Math.sin(t * 1.1) * 0.6;
+      var b = Math.sin(t * 1.1) * 0.6;
       g.save(); g.translate(W * 0.255, ridge(W * 0.255) + 5 * s); g.scale(s * 1.08, s * 1.08);
-      g.fillStyle = "#050a18";
-      path([[-8, 0], [-5, -42], [-11, -44], [-12, -76], [-6, -86], [4, -85], [8, -72], [10, -46], [5, -40], [7, 0], [2, 0], [-1, -34], [-3, 0]], 0, breath * 0.3);
-      oval(-2, -94 + breath, 6.5, 8, -0.25);
-      path([[22, 2], [26, -24], [33, -32], [41, -28], [45, -12], [66, -2], [68, 4], [40, 1]], 0, 0);
-      oval(36, -38 + breath, 6, 7, -0.4); path([[37, -45], [45, -36], [43, -20], [35, -31]], 0, breath);
-      g.fillStyle = "#d9c3a5"; oval(1, -95 + breath, 2.4, 5, -0.35); oval(33, -40 + breath, 2.2, 4.6, -0.5);
-      // dark dog, head raised; pale dog sitting
-      g.fillStyle = "#070b17"; oval(-36, -6, 17, 8, -0.15); path([[-28, -10], [-22, -27], [-18, -36], [-16, -27], [-9, -24], [-18, -18], [-21, -5]], 0, 0);
-      g.fillRect(-46, -3, 3, 12); g.fillRect(-27, -3, 3, 12);
-      g.strokeStyle = "#070b17"; g.lineWidth = 3; g.beginPath(); g.moveTo(-50, -8); g.quadraticCurveTo(-64, -8, -62, -18 + Math.sin(t * 2.3) * 3); g.stroke();
-      g.fillStyle = "#6f7f9e"; oval(-16, 5, 10, 11, 0.4); oval(-9, -8, 6, 6); path([[-12, -11], [-11, -20], [-7, -13]], 0, 0);
-      g.fillStyle = "#232c45"; oval(-20, 8, 6, 8, 0.6);
+      function figures() {
+        // man: legs, coat, arms at his sides, back of the head
+        path([[-9, 1], [-8, -44], [8, -44], [9, 3], [3, 3], [0, -34], [-3, 1]], 0, 0);
+        path([[-10, -40], [-13, -74], [-9, -82], [-3, -85], [3, -85], [9, -82], [13, -74], [10, -40]], 0, b * 0.4);
+        path([[-12, -78], [-16, -48], [-12, -47], [-9, -70]], 0, b); path([[12, -78], [16, -48], [12, -47], [9, -70]], 0, b);
+        oval(0, -93 + b, 7, 8.5); g.fillRect(-3, -87 + b, 6, 5);
+        // woman: seated, long hair down her back
+        path([[25, 7], [29, -8], [31, -26], [38, -32], [48, -32], [55, -26], [57, -8], [62, 9], [44, 11]], 0, b * 0.3);
+        oval(43, -40 + b, 7, 8);
+        path([[36, -42], [34, -18], [43, -13], [52, -18], [50, -42]], 0, b);
+        // two dogs sitting, ears up, tails on the grass
+        [[-30, 2, 1], [-15, 9, 0.8]].forEach(function (d) {
+          var x = d[0], y = d[1], k = d[2];
+          oval(x, y - 9 * k, 8 * k, 11 * k); oval(x, y - 23 * k, 5.5 * k, 6 * k);
+          path([[-5, -25], [-4, -34], [-1, -27]].map(function (p) { return [p[0] * k, p[1] * k]; }), x, y);
+          path([[5, -25], [4, -34], [1, -27]].map(function (p) { return [p[0] * k, p[1] * k]; }), x, y);
+          oval(x - 8 * k + Math.sin(t * 2.3 + x) * 1.5, y, 7 * k, 2 * k, 0.25);
+        });
+      }
+      g.fillStyle = "#5f86bd"; g.save(); g.translate(0, -1.2); figures(); g.restore();   // cool rim light
+      g.fillStyle = "#050916"; figures();
       g.restore();
     }
 
@@ -162,23 +171,11 @@
       }
     }
 
-    // The painted comet: scenery only, it barely drifts and is never spawned or broken
-    function comet(t) {
-      var x = W * (0.505 + 0.006 * Math.sin(t * 0.05)), y = H * (0.168 - 0.002 * Math.sin(t * 0.05));
-      var ex = x + W * 0.3, ey = y - H * 0.108;
-      var q = g.createLinearGradient(x, y, ex, ey);
-      q.addColorStop(0, "rgba(215,236,255,.9)"); q.addColorStop(0.2, "rgba(120,180,240,.4)"); q.addColorStop(1, "rgba(90,140,220,0)");
-      g.fillStyle = q;
-      path([[x - 3 * s, y - 3 * s], [x + W * 0.15, y - H * 0.066], [ex, ey], [x + 4 * s, y + 5 * s]], 0, 0);
-      g.save(); g.translate(x + 8 * s, y - 3 * s); g.rotate(-0.42);
-      g.shadowColor = "#bfe0ff"; g.shadowBlur = 16; g.fillStyle = "#f4faff"; oval(0, 0, 17 * s, 3.6 * s); g.restore();
-    }
-
     function sky(t) {
       if (!U) return;
       var th = typeof binaryTheta === "function" ? binaryTheta(Date.now()) : t * 0.12;
       var B = typeof BIN !== "undefined" ? BIN : { bb: { R: 0.8, ph: 0 }, cf: { R: 1, ph: Math.PI } };
-      var cx = W * 0.4, cy = H * 0.37, R = Math.min(W, H) * 0.085 / Math.max(B.bb.R, B.cf.R);
+      var cx = W * 0.4, cy = H * 0.37, R = Math.min(W, H) * 0.032 / Math.max(B.bb.R, B.cf.R);
       var camX = still ? 0 : Math.sin(t * 0.031), camY = still ? 0 : Math.sin(t * 0.023) * 0.5;
       gl.viewport(0, 0, glc.width, glc.height);
       gl.uniform2f(U.res, glc.width, glc.height); gl.uniform2f(U.cam, camX * 0.12, camY * 0.12);
@@ -200,7 +197,7 @@
       var t = still ? 8 : (now - t0) / 1000;
       sky(t);
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-      comet(t); land(t);
+      land(t);
     }
 
     function redraw() { size(); last = 0; if (still) draw(performance.now()); }
