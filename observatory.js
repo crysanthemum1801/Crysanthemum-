@@ -2,9 +2,9 @@
    Reads the existing star data and drives the existing camera and memory modal. Writes nothing. */
 (function () {
   "use strict";
-  var MIN = 7, Z = 0.9, TAU = Math.PI * 2;
-  var short = true, last = new Set(), J = null, token = 0, timers = [], raf = 0;
-  var ui, bar, end, pc, px, glow;
+  var MIN = 7, Z = 0.9, TAU = Math.PI * 2, ORBIT = 58, EMERGE = 950, ENTER = 1200, N = 40;
+  var J = null, token = 0, timers = [], E = null, glow, mist;
+  var ui, bar, end;
 
   function el(tag, cls, text, parent) {
     var n = document.createElement(tag);
@@ -74,16 +74,10 @@
     });
     return Array.from(m, function (e) { return { name: e[0], list: e[1] }; });
   }
-  function spread(list) {   // short voyage: evenly spaced, order preserved
-    if (!short || list.length <= MIN) return list;
-    return Array.from({ length: MIN }, function (_, i) { return list[Math.round(i * (list.length - 1) / (MIN - 1))]; });
-  }
-  function random() {
+  function random() {   // a new length (7 … all) and a new order every time
     var all = shuffle(eligible());
-    all.sort(function (a, b) { return last.has(a.id) - last.has(b.id); });   // unseen first
-    var pick = shuffle(short ? all.slice(0, MIN) : all);
-    last = new Set(pick.map(function (s) { return s.id; }));
-    return pick;
+    var n = all.length <= MIN ? all.length : MIN + Math.floor(Math.random() * (all.length - MIN + 1));
+    return all.slice(0, n);
   }
 
   // ── Observatory interface ──
@@ -93,18 +87,18 @@
     ui.setAttribute("role", "dialog"); ui.setAttribute("aria-label", "Observatory");
     bar = el("div", "", "", document.body); bar.id = "obs-bar";
     bar.prev = button(bar, "←", "", function () { step(-1); }); bar.prev.setAttribute("aria-label", "Previous star");
-    bar.mid = button(bar, "", "obs-progress", function () { if (J && J.arrived && !memModalOpen) show(J.star); });
+    bar.mid = button(bar, "", "obs-progress", function () { if (J && E && E.mode === "rest" && !memModalOpen) show(J.star); });
     bar.next = button(bar, "→", "", function () { step(1); }); bar.next.setAttribute("aria-label", "Next star");
     button(bar, "×", "", exit).setAttribute("aria-label", "Leave journey");
     end = el("div", "", "", document.body); end.id = "obs-end";
     el("h3", "", "Your voyage is complete", end);
-    button(end, "Travel it again", "", function () { end.classList.remove("on"); bar.classList.add("on"); go(0); });
+    button(end, "Travel it again", "", function () { end.classList.remove("on"); bar.classList.add("on"); E = null; go(0); });
     button(end, "Return to the universe", "", exit);
     window.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { if (J) exit(); else ui.classList.remove("on"); }
       else if (J && !end.classList.contains("on") && (e.key === "ArrowRight" || e.key === "ArrowLeft")) step(e.key === "ArrowRight" ? 1 : -1);
     });
-    window.addEventListener("resize", function () { if (J && J.star) aim(J.star); });
+    window.addEventListener("resize", function () { if (J && J.star && E && E.mode !== "emerge") aim(J.star); });
   }
   function head(line) {
     ui.textContent = "";
@@ -112,26 +106,23 @@
     el("p", "", line, ui);
   }
   function home() {
-    head(eligible().length ? "Journey: how shall we wander?" : "Plant a memory to begin a journey.");
+    head(eligible().length ? "Where shall we wander?" : "Plant a memory to begin a journey.");
     var dial = el("div", "obs-dial", "", ui), n = eligible().length;
     var favs = eligible().filter(function (s) { return isFav(s); }).sort(byTime);
     var con = constellations(), tg = tags();
-    [["✧", "Random", n, function () { start(random()); }],
-     ["☽", "Timeline", n, function () { start(spread(eligible().sort(byTime))); }],
-     ["♡", "Favourite", favs.length, function () { start(spread(favs)); }],
-     ["⋰", "Constellation", con.length, function () { choose("Choose a constellation", con, function (l) { return l; }); }],
-     ["⌖", "Tag", tg.length, function () { choose("Choose a tag", tg, function (l) { return spread(l.sort(byTime)); }); }]
+    [["Random", n, function () { start(random()); }],
+     ["Timeline", n, function () { start(eligible().sort(byTime)); }],
+     ["Favourites", favs.length, function () { start(favs); }],
+     ["Constellations", con.length, function () { choose("Choose a constellation", con, function (l) { return l; }); }],
+     ["Tags", tg.length, function () { choose("Choose a tag", tg, function (l) { return l.sort(byTime); }); }]
     ].forEach(function (c, i) {
       var a = i / 5 * TAU - TAU / 4;
-      var b = button(dial, "", "obs-lens", c[3]);
-      el("i", "", c[0], b); b.appendChild(document.createTextNode(c[1]));
-      b.disabled = !c[2];
-      if (!c[2]) b.title = "None yet";
+      var b = button(dial, "", "obs-lens", c[2]);
+      el("i", "", "", b); el("span", "", c[0], b);
+      b.disabled = !c[1];
+      if (!c[1]) b.title = "None yet";
       b.style.left = 50 + 36 * Math.cos(a) + "%"; b.style.top = 50 + 36 * Math.sin(a) + "%";
     });
-    var len = button(dial, "", "obs-length", function () { short = !short; label(); });
-    function label() { len.textContent = short ? "seven stars" : "every star"; len.setAttribute("aria-label", "Journey length: " + len.textContent + ". Tap to change."); }
-    label();
     button(ui, "Close", "obs-back", function () { ui.classList.remove("on"); });
   }
   function choose(title, map, order) {
@@ -147,13 +138,16 @@
     timers.push(setTimeout(function () { if (t === token && J) fn(); }, ms));
   }
   function cancel() { token++; timers.forEach(clearTimeout); timers = []; }
+  function modal() { return document.getElementById("memory-modal"); }
+  function find(id) { return stars.find(function (s) { return s.id === id; }); }
   function start(list) {
     if (J || !list.length) return;
-    J = { ids: list.map(function (s) { return s.id; }), i: 0, star: null, arrived: false, from: null, t0: 0, dur: 0, at: 0, home: null };
+    J = { ids: list.map(function (s) { return s.id; }), i: 0, star: null, home: null };
+    E = null;
     ui.classList.remove("on");
     bar.classList.add("on");
     canvas.style.pointerEvents = "none";
-    document.getElementById("memory-modal").classList.add("in-journey");
+    modal().classList.add("in-journey");
     closeControlCentre();
     cancel();
     var tries = 0;
@@ -174,56 +168,71 @@
     if (J.i + d >= J.ids.length) return finish();
     go(J.i + d);
   }
-  var ease = function (p) { return p * p * p * (p * (p * 6 - 15) + 10); };   // gentle start and landing
+  // momentum: gathers speed, then takes longer to settle than it took to leave
+  function ease(p) { p = Math.pow(p, 0.85); return p * p * p * (p * (p * 6 - 15) + 10); }
+  function smooth(p) { p = Math.max(0, Math.min(1, p)); return p * p * (3 - 2 * p); }
+  function offset() {   // where the star rests relative to screen centre, leaving room for the card
+    var W = canvas.width, H = canvas.height, side = W >= 760 && W > H;
+    return { x: side ? -0.22 * W : 0, y: side ? 0 : -0.27 * H };
+  }
   function travel(x, y, z) {
     camRestore = null; glide = null;
-    var W = canvas.width, H = canvas.height, d = Math.hypot(x - cam.x - W / 2, y - cam.y - H / 2) * z;
-    if (binaryReduceMotion) { cam.zoom = z; cam.x = x - W / 2; cam.y = y - H / 2; camAnim = null; return 0; }
+    var d = Math.hypot(x - cam.x - canvas.width / 2, y - cam.y - canvas.height / 2) * z;
     if (!camGoTo(x, y, z)) return 0;
-    camAnim.dur = Math.max(1200, Math.min(3000, 1200 + d * 0.4));
+    camAnim.dur = Math.max(1800, Math.min(3800, 1800 + d * 0.5));
     camAnim.ease = ease;
     return camAnim.dur;
   }
   function aim(star) {
-    var W = canvas.width, H = canvas.height, z = clampZoom(Z);
-    var side = W >= 760 && W > H;   // leave room for the memory card
+    var z = clampZoom(Z), o = offset(), W = canvas.width, H = canvas.height;
     // Measured from where the star is drawn now, so it also holds for stars resting on a constellation line
     var l = pxLayerOf(star), L = binaryReduceMotion ? 0 : PX_LAG[l];
     var kx = star.x + pxOX[l] - L * (cam.x + W / 2), ky = star.y + pxOY[l] - L * (cam.y + H / 2);
-    return travel((kx - (side ? -0.22 * W : 0) / z) / (1 - L), (ky - (side ? 0 : -0.27 * H) / z) / (1 - L), z);
+    return travel((kx - o.x / z) / (1 - L), (ky - o.y / z) / (1 - L), z);
   }
   function go(i) {
     cancel();
-    var wait = memModalOpen || J.star ? 360 : 0;
+    var open = memModalOpen;
     closeMemoryModal();
     glowReleaseAll();
-    J.i = i; J.arrived = false; label();
-    pc.style.opacity = 0;
-    later(wait, function () {
-      var star = stars.find(function (s) { return s.id === J.ids[J.i]; });
-      if (!star) {   // removed since the journey was built
-        J.ids.splice(J.i, 1);
-        if (!J.ids.length) return exit();
-        return J.i < J.ids.length ? go(J.i) : finish();
-      }
-      J.from = J.star; J.star = star;
-      J.dur = aim(star); J.t0 = performance.now(); J.at = J.t0 + J.dur;
-      place(); pc.style.opacity = 1;
-      if (!raf) raf = requestAnimationFrame(frame);
-      later(J.dur, function () { J.arrived = true; glowTo(star, 1, performance.now()); haptic(8); });
-      later(J.dur + 1300, function () { show(star); });
-    });
+    end.classList.remove("on");
+    J.i = i; label();
+    var now = performance.now(), wait = open ? 300 : 0;
+    // leave the star first; a tap while already leaving keeps the same motion going
+    if (E && (E.mode === "enter" || E.mode === "rest")) { E.mode = "emerge"; E.t0 = now + wait; }
+    if (E && E.mode === "emerge") wait = Math.max(0, E.t0 + EMERGE - now);
+    later(wait, launch);
   }
-  function show(star) {
-    openMemoryModal(stars.find(function (s) { return s.id === star.id; }) || star);
+  function launch() {
+    var star = find(J.ids[J.i]);
+    if (!star) {   // removed since the journey was built
+      J.ids.splice(J.i, 1);
+      if (!J.ids.length) return exit();
+      return J.i < J.ids.length ? go(J.i) : finish();
+    }
+    var now = performance.now(), W = canvas.width, H = canvas.height;
+    var from = E ? { x: E.x, y: E.y } : { x: W / 2, y: H * 0.72 };
+    var o = offset();
+    J.star = star;
+    var dur = aim(star) || 1400;
+    var to = { x: W / 2 + o.x, y: H / 2 + o.y };
+    var s = screen(star), vx = s.x - to.x, vy = s.y - to.y;   // direction the sky will carry us
+    var len = Math.hypot(vx, vy) || 1;
+    if (!E) E = { x: from.x, y: from.y, born: now, fade: 0, trail: [] };
+    E.mode = "travel"; E.t0 = now; E.dur = dur; E.from = from; E.to = to; E.star = star;
+    E.dx = vx / len; E.dy = vy / len;
+    later(dur, function () { E.mode = "enter"; E.t0 = performance.now(); });
+    later(dur + ENTER * 0.8, function () { glowTo(star, 1, performance.now()); haptic(8); });
+    later(dur + ENTER + 500, function () { E.mode = "rest"; show(star); });
   }
+  function show(star) { openMemoryModal(find(star.id) || star); }
   function finish() {
     cancel();
     closeMemoryModal();
     glowReleaseAll();
-    pc.style.opacity = 0;
     bar.classList.remove("on");
-    later(450, function () { end.classList.add("on"); });
+    if (E) E.fade = performance.now();
+    later(900, function () { end.classList.add("on"); });
   }
   function exit() {
     if (!J) return;
@@ -232,78 +241,102 @@
     J = null;
     closeMemoryModal();
     glowReleaseAll();
-    pc.style.opacity = 0;
+    if (E && !E.fade) E.fade = performance.now();
     bar.classList.remove("on"); end.classList.remove("on");
     canvas.style.pointerEvents = "";
     // the class stays until the card has faded, so it does not jump sideways
-    timers.push(setTimeout(function () { document.getElementById("memory-modal").classList.remove("in-journey"); cancelAnimationFrame(raf); raf = 0; }, 500));
+    timers.push(setTimeout(function () { modal().classList.remove("in-journey"); }, 500));
     if (ccPhase !== "closed") closeControlCentre();
     if (back) travel(back.x, back.y, back.z);
   }
 
-  // ── The pulse: one small canvas that follows the star ──
+  // ── The travelling light: painted by the universe's own render loop ──
   function screen(star) {
     var x = star.x, y = star.y, l = pxLayerOf(star);
     if (star.type !== "memory") { var p = binaryVisualPos(star); x = p.x; y = p.y; }
-    var r = canvas.getBoundingClientRect(), k = r.width / canvas.width;
     return {
-      x: r.left + ((x + pxOX[l] - cam.x - canvas.width / 2) * cam.zoom + canvas.width / 2) * k,
-      y: r.top + ((y + pxOY[l] - cam.y - canvas.height / 2) * cam.zoom + canvas.height / 2) * k
+      x: (x + pxOX[l] - cam.x - canvas.width / 2) * cam.zoom + canvas.width / 2,
+      y: (y + pxOY[l] - cam.y - canvas.height / 2) * cam.zoom + canvas.height / 2
     };
   }
-  function place() {
-    var p = screen(J.star);
-    pc.style.transform = "translate3d(" + p.x + "px," + p.y + "px,0)";
-    return p;
-  }
-  function dot(x, y, r, a) {
-    px.globalAlpha = a;
-    px.drawImage(glow, x - r, y - r, r * 2, r * 2);
-  }
-  function frame(now) {
-    if (!J || !J.star) { raf = requestAnimationFrame(frame); if (!J) { cancelAnimationFrame(raf); raf = 0; } return; }
-    raf = requestAnimationFrame(frame);
-    var p = place(), still = binaryReduceMotion, t = still ? 0 : now / 1000;
-    var on = Math.max(0, Math.min(1, (now - J.at) / 900));   // brightens on arrival
-    px.clearRect(-140, -140, 280, 280);
-    px.globalCompositeOperation = "lighter";
-    if (J.from && now < J.at && J.dur) {   // travelling trail, pointing back where we came from
-      var f = screen(J.from), a = Math.atan2(f.y - p.y, f.x - p.x), fade = Math.sin(Math.PI * Math.max(0, 1 - (J.at - now) / J.dur));
-      for (var n = 1; n <= 14; n++) dot(Math.cos(a) * n * 8, Math.sin(a) * n * 8, 7 - n * 0.35, fade * (1 - n / 15) * 0.6);
-    }
-    dot(0, 0, 34 + 10 * on + 3 * Math.sin(t * 2), 0.2 + 0.25 * on);
-    for (var w = 0; w < 2; w++) {   // two soft waves, expanding
-      var u = still ? 0.45 : (t / 2.8 + w / 2) % 1;
-      px.globalAlpha = (1 - u) * Math.min(1, u * 5) * (0.2 + 0.4 * on);
-      px.beginPath(); px.arc(0, 0, 16 + 70 * u, 0, TAU);
-      px.strokeStyle = "#e6dcc8"; px.lineWidth = 1.2; px.stroke();
-    }
-    for (var s = 0; s < 2; s++) {   // two swirling trails with drifting motes
-      for (var k = 0; k < 18; k++) {
-        var ang = t * 1.7 + s * Math.PI - k * 0.13, rad = 38 + 7 * Math.sin(t * 1.3 + s * 2) - k * 0.35;
-        dot(Math.cos(ang) * rad, Math.sin(ang) * rad * 0.72, 6 - k * 0.24, (1 - k / 18) * (0.25 + 0.5 * on));
-      }
-      for (var m = 0; m < 5; m++) {
-        var q = still ? 0.5 : (t / 3.4 + m / 5 + s / 10) % 1, b = m * 2.4 + s * Math.PI + q * 2.2;
-        dot(Math.cos(b) * (20 + 66 * q), Math.sin(b) * (20 + 66 * q) * 0.8, 3.2, Math.sin(Math.PI * q) * 0.6 * on);
-      }
-    }
-    px.globalAlpha = 1;
-  }
-  function setup() {
-    if (pc) return;
-    var host = document.getElementById("universe-screen"), dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    pc = el("canvas", "", "", host); pc.id = "obs-pulse";
-    pc.width = pc.height = 280 * dpr;
-    px = pc.getContext("2d"); px.setTransform(dpr, 0, 0, dpr, 140 * dpr, 140 * dpr);
-    glow = el("canvas"); glow.width = glow.height = 64;
-    var g = glow.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, "rgba(255,244,218,.95)"); gr.addColorStop(0.3, "rgba(196,165,116,.45)"); gr.addColorStop(1, "rgba(106,90,156,0)");
+  function sprite(rgb) {
+    var c = el("canvas"); c.width = c.height = 64;
+    var g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, "rgba(" + rgb + ",1)"); gr.addColorStop(0.35, "rgba(" + rgb + ",.35)"); gr.addColorStop(1, "rgba(" + rgb + ",0)");
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return c;
+  }
+  function dot(c, img, x, y, r, a) {
+    if (a <= 0 || r <= 0) return;
+    c.globalAlpha = Math.min(1, a);
+    c.drawImage(img, x - r, y - r, r * 2, r * 2);
+  }
+  function draw(c, now) {
+    if (!E) return;
+    var alive = E.fade ? 1 - (now - E.fade) / 800 : 1;
+    if (alive <= 0) { E = null; return; }
+    if (!glow) { glow = sprite("255,243,216"); mist = sprite("150,165,235"); }
+    var t = now / 1000, s = screen(find(E.star.id) || E.star), q, r, a, x = s.x, y = s.y, size = 1, lit = 0;
+    if (E.mode === "travel") {
+      q = Math.max(0, Math.min(1, (now - E.t0) / E.dur));
+      var e = ease(q), swell = Math.sin(Math.PI * q), lead = swell * Math.min(canvas.width, canvas.height) * 0.16;
+      var side = swell * (46 * Math.sin(q * 9) + 9 * Math.sin(t * 8));
+      var fx = E.from.x + (E.to.x - E.from.x) * e + E.dx * lead - E.dy * side;
+      var fy = E.from.y + (E.to.y - E.from.y) * e + E.dy * lead + E.dx * side;
+      var k = smooth((q - 0.65) / 0.35);   // home in on the star's real position
+      x = fx + (s.x + Math.cos(2.5) * ORBIT - fx) * k;
+      y = fy + (s.y + Math.sin(2.5) * ORBIT - fy) * k;
+    } else if (E.mode === "enter" || E.mode === "rest") {   // spiral in, then light the star
+      q = E.mode === "rest" ? 1 : Math.min(1, (now - E.t0) / ENTER);
+      a = 2.5 + smooth(q) * 7.5; r = ORBIT * (1 - q * q);
+      x += Math.cos(a) * r; y += Math.sin(a) * r;
+      size = 1 - smooth((q - 0.6) / 0.4);
+      lit = smooth((q - 0.65) / 0.35);
+    } else {   // emerge
+      q = Math.max(0, Math.min(1, (now - E.t0) / EMERGE));
+      a = 2.5 + smooth(q) * 5; r = ORBIT * smooth(q);
+      x += Math.cos(a) * r; y += Math.sin(a) * r;
+      size = smooth(q / 0.4);
+      lit = 1 - smooth(q / 0.7);
+    }
+    E.x = x; E.y = y;
+    alive *= smooth((now - E.born) / 500);
+    // trail points are held in the sky, so the camera's own speed stretches them out behind
+    var cx = canvas.width / 2, cy = canvas.height / 2, ox = cam.x + cx, oy = cam.y + cy, z = cam.zoom;
+    if (size > 0.05) E.trail.push({ x: ox + (x - cx) / z, y: oy + (y - cy) / z, t: now });
+    while (E.trail.length > N || (E.trail.length && now - E.trail[0].t > 650)) E.trail.shift();
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    var px = x, py = y;
+    for (var i = E.trail.length - 1; i >= 0; i--) {
+      var p = E.trail[i], age = (now - p.t) / 650;
+      var tx = (p.x - ox) * z + cx + Math.sin(t * 9 - age * 11) * 7 * age, ty = (p.y - oy) * z + cy + Math.cos(t * 7 - age * 9) * 7 * age;
+      var gap = Math.hypot(tx - px, ty - py), fill = Math.min(5, Math.floor(gap / 5));
+      for (var f = 0; f <= fill; f++) {   // close the gaps when moving fast
+        var m = (f + 1) / (fill + 1);
+        dot(c, mist, px + (tx - px) * m, py + (ty - py) * m, 11 * (1 - age), 0.34 * (1 - age) * alive);
+      }
+      px = tx; py = ty;
+    }
+    var beat = 1 + 0.12 * Math.sin(t * 5);
+    dot(c, mist, x, y, 38 * size * beat, 0.5 * alive);
+    dot(c, glow, x, y, 15 * size * beat, alive);
+    dot(c, glow, x, y, 6 * size, alive);
+    for (var w = 0; w < 2; w++) {   // two small wisps circling the core
+      var wa = t * (3.4 + w) + w * 3;
+      dot(c, glow, x + Math.cos(wa) * 15 * size, y + Math.sin(wa * 1.3) * 10 * size, 4 * size, 0.8 * alive);
+    }
+    if (lit > 0) {   // the light now lives inside the star
+      var breathe = 1 + 0.08 * Math.sin(t * 2), flare = E.mode === "enter" ? Math.sin(Math.PI * lit) : 0;
+      dot(c, mist, s.x, s.y, (66 + 40 * flare) * breathe, 0.6 * lit * alive);
+      dot(c, glow, s.x, s.y, (26 + 24 * flare) * breathe, 0.75 * lit * alive);
+    }
+    c.restore();
   }
 
   window.ChrJourney = {
     get active() { return !!J; },
-    open: function () { if (J) return; setup(); build(); listen(); home(); ui.classList.add("on"); }
+    draw: draw,
+    open: function () { if (J) return; build(); listen(); home(); ui.classList.add("on"); }
   };
 })();
