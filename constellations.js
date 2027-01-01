@@ -506,6 +506,8 @@ window.ChrCon = (function () {
     root.remove(); root = null;
     if (controlCentre) controlCentre.resume();
   }
-  const api = { frame, blocks, open, tap, nameFor, addStar: (sid) => open(sid), get editing() { return !!draft; } };
+  // read-only copy for Observatory journeys, ordered along each drawn line
+  const lines = () => Object.values(items).map(o => ({ name: o.name, ids: [...o.members].sort((a, b) => a.t - b.t).map(m => m.starId) }));
+  const api = { list: lines, frame, blocks, open, tap, nameFor, addStar: (sid) => open(sid), get editing() { return !!draft; } };
   return api;
 })();
