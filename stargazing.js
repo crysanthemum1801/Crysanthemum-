@@ -164,6 +164,13 @@
     g.fillStyle = q; g.fillRect(0, 0, S.cv.width, S.cv.height);
     S.cv.style.cssText = "object-fit:cover";
     S.el.classList.add("sg-open");
+    S.sky = window.ChrSky ? ChrSky.mount(S.el) : null;
+    if (S.sky) {                        // the world replaces the flat backdrop; the title then withdraws
+      S.cv.style.display = "none";
+      var end = S.el.querySelector(".sg-end");
+      end.style.pointerEvents = "none";
+      S.timer = setTimeout(function () { end.style.opacity = "0"; }, 5000);
+    }
     S.btn.textContent = "Return to the universe";
     api.covering = true;               // universe rendering rests behind the opaque sky
     S.el.focus();
@@ -173,6 +180,7 @@
     if (!S) return;
     var s = S; S = null;
     cancelAnimationFrame(s.raf);
+    clearTimeout(s.timer);
     window.removeEventListener("keydown", onKey, true);
     if (ccPhase !== "closed") closeControlCentre();
     camAnim = null; glide = null;
@@ -180,7 +188,7 @@
     binaryBoost = 0;
     api.covering = false;
     s.el.classList.add("sg-out");
-    setTimeout(function () { s.el.remove(); }, 850);
+    setTimeout(function () { if (s.sky) s.sky.destroy(); s.el.remove(); }, 850);
   }
   function onKey(e) {
     if (e.key === "Escape") exit();
@@ -193,7 +201,7 @@
     var el = document.createElement("div");
     el.id = "sg"; el.tabIndex = -1; el.style.outline = "none"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Stargazing");
     el.innerHTML = '<canvas aria-hidden="true"></canvas><div class="sg-end"><h1>Stargazing</h1>' +
-      "<p>You’ve arrived. This sky is still taking shape.</p></div><button type=\"button\">Cancel</button>";
+      "<p>You’ve arrived. The sky is open.</p></div><button type=\"button\">Cancel</button>";
     document.body.appendChild(el);
     var r = button.getBoundingClientRect(), cv = el.querySelector("canvas");
     var low = (navigator.deviceMemory || 8) <= 3 || binaryPerf.q <= 0.5;
