@@ -27,23 +27,6 @@
     q.addColorStop(1, "rgba(" + rgb + ",0)");
     g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
   }
-  // A filament of light along a curved path, with a shimmer across its wake
-  function comet(g, a, b, u) {
-    var mx = (a.x + b.x) / 2 + (b.y - a.y) * 0.4, my = (a.y + b.y) / 2 - (b.x - a.x) * 0.4;
-    function at(v) {
-      var w = 1 - v;
-      return { x: w * w * a.x + 2 * w * v * mx + v * v * b.x, y: w * w * a.y + 2 * w * v * my + v * v * b.y };
-    }
-    var prev = at(u);
-    for (var i = 1; i <= 26; i++) {
-      var p = at(clamp(u - i * 0.013)), f = 1 - i / 27, j = Math.sin(i * 0.9 - u * 30) * 3 * (1 - f);
-      g.strokeStyle = "rgba(176,204,250," + (0.75 * f * f) + ")"; g.lineWidth = 0.4 + 3 * f; g.lineCap = "round";
-      g.beginPath(); g.moveTo(prev.x, prev.y); g.lineTo(p.x + j, p.y - j); g.stroke();
-      prev = p;
-    }
-    var h = at(u);
-    glow(g, h.x, h.y, 20, "170,200,255", 0.55); glow(g, h.x, h.y, 5, "255,248,232", 0.95);
-  }
   // Foreshortened wavefronts: drawn inward (receiving) or outward (transmitting)
   function wave(g, c, r, u, inward) {
     if (u <= 0 || u >= 1) return;
@@ -75,34 +58,28 @@
     g.setTransform(S.dpr, 0, 0, S.dpr, 0, 0); g.clearRect(0, 0, W, H);
 
     // 1. Leave the Control Centre and carry the camera to the binary
-    if (t > 600 && !S.left) { S.left = true; closeControlCentre(); }
+    if (t > 150 && !S.left) { S.left = true; closeControlCentre(); }
     var k = binaryCentre();
-    if (t > 650) {
-      var m = ease(seg(t, 650, 1600));
+    if (t > 200) {
+      var m = ease(seg(t, 200, 1100));
       camAnim = null; glide = null;
       cam.x = lerp(S.cam.x, k.cx - canvas.width / 2, m);
       cam.y = lerp(S.cam.y, k.cy - canvas.height / 2, m);
-      cam.zoom = lerp(S.cam.zoom, Math.min(1.1, Math.min(W, H) / 820), m) * (1 + 11 * Math.pow(seg(t, 2700, 4600), 3));
+      cam.zoom = lerp(S.cam.zoom, Math.min(1.1, Math.min(W, H) / 820), m) * (1 + 11 * Math.pow(seg(t, 1500, 2600), 3));
     }
     // 4. Continuous orbital acceleration (speed rises with u³)
-    var acc = seg(t, 1700, 3800);
-    binaryBoost += dt * 0.014 * acc * acc * acc;
+    var acc = seg(t, 400, 1700);
+    binaryBoost += dt * 0.024 * acc * acc * acc;
 
     var c = worldToScreen(k.cx + pxOX[5], k.cy + pxOY[5]), z = cam.zoom;
-    var warp = ease(seg(t, 2900, 4600));
+    var warp = ease(seg(t, 1600, 2300));
     g.globalCompositeOperation = "lighter";
 
-    // 2. Icon → black hole, which draws it in and re-emits it
-    if (t < 450) { wave(g, S.from, 16, t / 450); comet(g, S.from, S.hole, ease(t / 450)); }
-    var bh = seg(t, 350, 900);
-    wave(g, S.hole, S.hr, bh * 1.5, true);
-    wave(g, S.hole, S.hr, seg(t, 600, 1100));
-    if (t < 900) glow(g, S.hole.x, S.hole.y, S.hr * 2, "190,170,140", 0.22 * Math.sin(Math.PI * bh));
-    // 3. The pulse runs to the binary and merges with it
-    if (t > 650 && t < 1600) comet(g, S.hole, c, ease(seg(t, 650, 1600)));
-    wave(g, c, 90 * z, seg(t, 1550, 2300));
+    // 2. A brief activation; the binary answers at once
+    wave(g, S.from, 18, t / 400);
+    wave(g, c, 90 * z, seg(t, 250, 1000));
 
-    var heat = ease(seg(t, 1500, 3000)) * (1 - seg(t, 3200, 4000));
+    var heat = ease(seg(t, 300, 1300)) * (1 - seg(t, 1800, 2300));
     if (heat > 0) {
       var st = starsAt(k);
       glow(g, st[0].x, st[0].y, (45 + 55 * heat) * z, "244,214,160", 0.35 * heat);
@@ -122,36 +99,72 @@
     if (warp > 0) {
       var far = Math.hypot(W, H);
       g.globalCompositeOperation = "source-over";
-      g.fillStyle = "rgba(9,13,38," + ease(seg(t, 3600, 4800)) + ")"; g.fillRect(0, 0, W, H);
+      g.fillStyle = "rgba(9,13,38," + ease(seg(t, 1900, 2550)) + ")"; g.fillRect(0, 0, W, H);
       g.globalCompositeOperation = "lighter"; g.lineCap = "round";
       for (var j = 0, count = S.low ? 70 : 170; j < count; j++) {
-        var k1 = (j * 0.618034) % 1, ang = j * 2.39996, u = (k1 + Math.pow(seg(t, 2900, 5000), 2) * 2.2) % 1;
+        var k1 = (j * 0.618034) % 1, ang = j * 2.39996, u = (k1 + Math.pow(seg(t, 1500, 2700), 2) * 2.6) % 1;
         var d = 12 + u * u * far * 0.75, len = 2 + warp * u * far * 0.14;
-        g.strokeStyle = "rgba(" + (j % 7 ? "176,204,250," : "244,218,170,") + warp * u * (1 - 0.6 * seg(t, 4500, 5000)) + ")";
+        g.strokeStyle = "rgba(" + (j % 7 ? "176,204,250," : "244,218,170,") + warp * u * (1 - 0.6 * seg(t, 2350, 2700)) + ")";
         g.lineWidth = 0.4 + 1.8 * u;
         g.beginPath(); g.moveTo(c.x + Math.cos(ang) * d, c.y + Math.sin(ang) * d);
         g.lineTo(c.x + Math.cos(ang) * (d + len), c.y + Math.sin(ang) * (d + len)); g.stroke();
       }
     }
     g.globalCompositeOperation = "source-over";
-    if (t < 5000) S.raf = requestAnimationFrame(frame);
+    if (t < 2700) S.raf = requestAnimationFrame(frame);
     else arrive();
   }
 
   function arrive() {
+    binaryBoost = 0;                                     // unseen here, so the return has no orbit jump
     S.sky = window.ChrSky ? ChrSky.mount(S.el) : null;   // mounts beneath the warp canvas
     if (S.sky) {                                         // the warp dissolves into the world
-      S.cv.style.transition = "opacity 1s"; S.cv.style.opacity = "0";
+      S.cv.style.transition = "opacity .7s"; S.cv.style.opacity = "0";
     } else {
       S.el.style.background = "#090d26"; S.cv.style.display = "none";
     }
     S.btn.textContent = "Return to the universe";
     api.covering = true;               // universe rendering rests behind the opaque sky
+    S.arrived = true;
     S.el.focus();
   }
 
-  function exit() {
+  function travel() {
+    var s = S, sky = s.sky, t0 = performance.now(), W = innerWidth, H = innerHeight;
+    var a = sky.stars(), d0 = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+    var mid0 = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 };
+    var endZoom = Math.max(0.6, Math.min(1.2, s.cam.zoom)), k = binaryCentre();
+    function place(z) {
+      camAnim = null; glide = null; cam.zoom = z;
+      cam.x = k.cx - canvas.width / 2; cam.y = k.cy - canvas.height / 2;
+      return starsAt(k);
+    }
+    var p = place(1), unit = Math.max(1, Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y));
+    s.returning = true; api.covering = false;
+    s.el.style.pointerEvents = "none"; s.cv.style.display = "none"; s.btn.style.display = "none";
+    (function step(now) {
+      if (S !== s) return;
+      var t = Math.max(0, now - t0), look = ease(seg(t, 0, 1000)), fly = ease(seg(t, 600, 2700)), join = ease(seg(t, 1100, 1900));
+      k = binaryCentre();
+      // separation grows geometrically, so the approach reads as constant travel
+      var d = d0 * Math.pow(unit * endZoom / d0, fly), main = place(d / unit);
+      var to = { x: (main[0].x + main[1].x) / 2, y: (main[0].y + main[1].y) / 2 };
+      var cur = sky.stars(), cd = Math.hypot(cur[0].x - cur[1].x, cur[0].y - cur[1].y) || 1;
+      var mx = lerp(mid0.x, to.x, look), my = lerp(mid0.y, to.y, look);
+      var pos = cur.map(function (c, i) {
+        var x = mx + (c.x - (cur[0].x + cur[1].x) / 2) * d / cd, y = my + (c.y - (cur[0].y + cur[1].y) / 2) * d / cd;
+        return { x: lerp(x, main[i].x, join), y: lerp(y, main[i].y, join) };
+      });
+      sky.view({ stars: pos, dx: mx - mid0.x, dy: my - mid0.y, fx: mx, fy: my, zoom: 1 + 3 * fly,
+        size: 1 + 2.5 * fly, fade: 1 - ease(seg(t, 1500, 2700)) });
+      if (t < 2750) s.raf = requestAnimationFrame(step);
+      else { s.cam = { x: cam.x, y: cam.y, zoom: cam.zoom }; exit(true); }
+    })(t0);
+  }
+
+  function exit(done) {
     if (!S) return;
+    if (done !== true && S.arrived && S.sky && !binaryReduceMotion) { if (!S.returning) travel(); return; }
     var s = S; S = null;
     cancelAnimationFrame(s.raf);
     window.removeEventListener("keydown", onKey, true);
@@ -186,7 +199,7 @@
       a: Array.from({ length: 100 }, function (_, i) { return i * 2.4; }),
       t0: performance.now(), last: performance.now(), raf: 0
     };
-    S.btn.addEventListener("click", exit);
+    S.btn.addEventListener("click", function () { exit(); });
     window.addEventListener("keydown", onKey, true);
     S.el.focus();
     if (binaryReduceMotion) { closeControlCentre(); arrive(); }   // reduced motion: a quiet cross-fade
