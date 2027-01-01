@@ -389,6 +389,15 @@
       '<circle r="2.8" fill="#e3efff"/><circle cx="12.7" cy="-12.7" r="1.6" fill="#e3efff"/></g>';
   }
 
+  // Stargazing: a horizon under an open sky, one star overhead
+  function stargazingMarkup(id) {
+    var base = constellationMarkup(id);
+    return base.slice(0, base.indexOf('<g class="cc-glyph">')) + '<g class="cc-glyph">' +
+      '<circle r="27" fill="url(#' + id + '-fl)"/>' +
+      '<g fill="none" stroke="#bcd6fb" stroke-linecap="round"><path d="M-16 9Q0 -1 16 9" stroke-width="1.3" stroke-opacity="0.85"/>' +
+      '<path d="M-14 1A15 15 0 0 1 14 1" stroke-width="0.8" stroke-opacity="0.45"/></g>' +
+      '<path d="' + star4(7, 7, 0.08) + '" transform="translate(0 -6)" fill="#efe6d4"/></g>';
+  }
   // Observatory: a lens on a tilted orbit, sighting one distant star
   function observatoryMarkup(id) {
     var base = constellationMarkup(id);
@@ -1033,10 +1042,11 @@
   // ═══════════════════════════════════════════════════════════
   var STARS = [
     // The single designated feature control
-        { id: "constellations", orbit: "upper", theta: rad(-122), size: 1.0, tint: "cream", feature: true },
+        { id: "stargazing", orbit: "upper", theta: rad(-145), size: 1.0, tint: "cream", feature: true },
+        { id: "constellations", orbit: "upper", theta: rad(-129), size: 1.0, tint: "cream", feature: true },
         // Chronicle rides beside it on the same ring, so it inherits the motion, depth and occlusion
-        { id: "chronicle", orbit: "upper", theta: rad(-144), size: 1.0, tint: "cream", feature: true },
-        { id: "observatory", orbit: "upper", theta: rad(-166), size: 1.0, tint: "cream", feature: true }
+        { id: "chronicle", orbit: "upper", theta: rad(-161), size: 1.0, tint: "cream", feature: true },
+        { id: "observatory", orbit: "upper", theta: rad(-177), size: 1.0, tint: "cream", feature: true }
   ];
   // Seconds per revolution; the two orbits turn at different rates and in opposite senses
   var ORBIT_MOTION = {
@@ -1175,6 +1185,8 @@
         '<button type="button" class="cc-feature cc-chronicle" aria-label="Chronicle"></button>' +
         '<span class="cc-label cc-label--observatory">Observatory</span>' +
         '<button type="button" class="cc-feature cc-observatory" aria-label="Observatory"></button>' +
+        '<span class="cc-label cc-label--stargazing">Stargazing</span>' +
+        '<button type="button" class="cc-feature cc-stargazing" aria-label="Stargazing"></button>' +
       '</div>';
     container.appendChild(root);
 
@@ -1189,7 +1201,8 @@
     var featureUI = {
       constellations: { btn: feature, label: label },
       chronicle: { btn: q(".cc-chronicle"), label: q(".cc-label--chronicle") },
-      observatory: { btn: q(".cc-observatory"), label: q(".cc-label--observatory") }
+      observatory: { btn: q(".cc-observatory"), label: q(".cc-label--observatory") },
+      stargazing: { btn: q(".cc-stargazing"), label: q(".cc-label--stargazing") }
     };
     rays.innerHTML = raysMarkup();
     // Unique ray gradient id per instance
@@ -1373,7 +1386,7 @@
         el.style.cssText = "width:" + px.toFixed(2) + "px;height:" + px.toFixed(2) + "px;margin:" +
           (-px / 2).toFixed(2) + "px 0 0 " + (-px / 2).toFixed(2) + "px";
         el.innerHTML = (def.feature ? '<span class="cc-pstar__halo"></span>' : "") + '<svg viewBox="' + (-half) + " " + (-half) + " " + (2 * half) + " " + (2 * half) + '" focusable="false">' +
-          defsMarkup(id, W, H, L.u) + (def.id === "observatory" ? observatoryMarkup(id) : def.id === "chronicle" ? chronicleMarkup(id) : starMarkup(id, def.tint, !!def.feature)) + "</svg>";
+          defsMarkup(id, W, H, L.u) + (def.id === "stargazing" ? stargazingMarkup(id) : def.id === "observatory" ? observatoryMarkup(id) : def.id === "chronicle" ? chronicleMarkup(id) : starMarkup(id, def.tint, !!def.feature)) + "</svg>";
         return { def: def, el: el, ref: ref, bg: -1, tf: "", op: "",
           trail: el.querySelectorAll(".cc-trail"), grad: el.querySelector(".cc-trail-grad"), glyph: el.querySelector(".cc-glyph") };
       });
@@ -1677,7 +1690,7 @@
     root.addEventListener("pointercancel", onUp);
     root.addEventListener("lostpointercapture", onLost);
     root.addEventListener("touchcancel", endDrag, { passive: true });
-    [feature, featureUI.chronicle.btn, featureUI.observatory.btn].forEach(function (b) {
+    [feature, featureUI.chronicle.btn, featureUI.observatory.btn, featureUI.stargazing.btn].forEach(function (b) {
       b.addEventListener("click", function (e) {
         if (state.suppress) { e.stopImmediatePropagation(); e.preventDefault(); }
       }, true);
@@ -1736,6 +1749,11 @@
       // The single designated feature control. No action is attached yet.
       featureButton: feature,
       observatoryButton: featureUI.observatory.btn,
+      stargazingButton: featureUI.stargazing.btn,
+      hole: function () {
+        var b = root.getBoundingClientRect(), L = state.L;
+        return { x: b.left + L.cx, y: b.top + L.cy, r: L.r };
+      },
       resize: function () { if (state.booted) rebuild(); start(); },
       // Freeze everything (ambient canvas and CSS motion) while hidden or while a transition is running
       pause: function () {
